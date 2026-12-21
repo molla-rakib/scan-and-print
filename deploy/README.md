@@ -25,16 +25,41 @@ Each app has its own MongoDB user that can only use its own database
 
 ## Deploying an update
 
+Push to `main`, then on GitHub: **Actions → Deploy → Run workflow** (branch `main`). Nothing deploys on
+push. The button connects to the VPS and runs `deploy/deploy.sh`, which pulls `main`, builds, restarts the
+app, waits until it is healthy and deletes the previous image and build cache.
+
+The build takes about 2 minutes; the old container keeps serving until the new one starts, and a failed
+build changes nothing. If the new version starts but is not healthy, the run turns red and the site needs a
+fix: look at `docker logs --tail 100 mudron`, or `git revert` the commit, push and deploy again.
+
+The same thing by hand:
+
 ```bash
-ssh root@161.97.151.186
-cd /var/www/mudron && git pull && docker compose -f docker-compose.prod.yml up -d --build \
-  && docker image prune -f && docker builder prune -f
+ssh root@161.97.151.186 bash /var/www/mudron/deploy/deploy.sh
 ```
 
-The build takes about 2 minutes; the old container keeps serving until the new one starts. The two
-`prune` commands delete the previous image and leftover build cache, which otherwise grow by about
-1 GB per deploy.
 For a new agent release, run `agent/release.ps1` locally first and commit `public/downloads`.
+
+### Setting up the Deploy button (once)
+
+1. Push `deploy/deploy.sh` and `.github/workflows/deploy.yml` to `main`.
+2. On the VPS, get the script and make a key that can do nothing except run it:
+
+   ```bash
+   cd /var/www/mudron && git pull
+   ssh-keygen -t ed25519 -N "" -C github-actions-mudron -f /root/mudron-deploy-key
+   printf '\nrestrict,command="bash /var/www/mudron/deploy/deploy.sh" %s\n' \
+     "$(cat /root/mudron-deploy-key.pub)" >> /root/.ssh/authorized_keys
+   cat /root/mudron-deploy-key
+   ```
+
+3. On GitHub: Settings → Secrets and variables → Actions → **New repository secret**, name
+   `DEPLOY_SSH_KEY`, value: everything the last command printed, including the BEGIN and END lines.
+4. Delete the key from the VPS: `rm /root/mudron-deploy-key /root/mudron-deploy-key.pub`.
+
+To turn the button off, remove the `github-actions-mudron` line from `/root/.ssh/authorized_keys`. The repo
+is public, so the run logs are too: `deploy.sh` must not print `.env` values or app logs.
 
 ## Common tasks
 

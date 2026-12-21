@@ -1,0 +1,46 @@
+# Manual deploy to https://mudron.org: Actions → Deploy → Run workflow. Nothing runs on push.
+# It only opens an SSH connection; the work is done by deploy/deploy.sh on the VPS.
+# Setup (one secret, DEPLOY_SSH_KEY): deploy/README.md.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to mudron.org
+    # The server always deploys main, so don't pretend to deploy another branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Pull, build and restart on the VPS
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: 161.97.151.186
+          # The server's public host key, so the runner can't be sent to another machine.
+          # Replace it if the VPS is reinstalled: ssh-keyscan -t ed25519 161.97.151.186
+          HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDnLPiKZgFCTEZjVloN30lLqaOSKqHd8oH9E67bj47AK
+        run: |
+          if [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::error::Add the DEPLOY_SSH_KEY secret first (see deploy/README.md)."
+            exit 1
+          fi
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s %s\n' "$HOST" "$HOST_KEY" > ~/.ssh/known_hosts
+          # The key is tied to deploy.sh in the server's authorized_keys, so no command is sent.
+          ssh -T -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            root@"$HOST"
+
+      - name: Check the site
+        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null https://mudron.org/

@@ -1,7 +1,7 @@
 # Mudron in production on the VPS (/var/www/mudron). MongoDB and Caddy come from the shared
 # /var/www/infra stack (deploy/infra); this file only runs the app. See deploy/README.md.
 #
-#   cd /var/www/mudron && git pull && docker compose -f docker-compose.prod.yml up -d --build
+#   bash /var/www/mudron/deploy/deploy.sh   (or the Deploy button on GitHub Actions)
 #
 # It sits in the repo root so Compose reads ./.env for the ${…} build args below.
 name: mudron
