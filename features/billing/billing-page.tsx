@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import Link from "next/link"
 import { CalendarClockIcon, ReceiptTextIcon, WalletIcon } from "lucide-react"
 import { IconTile } from "@/components/icon-tile"
 import { PageHeader } from "@/components/page-header"
@@ -35,7 +36,7 @@ export function BillingPage({ searchParams }: { searchParams: SearchParams }) {
 
 async function Billing({ searchParams }: { searchParams: SearchParams }) {
   const [{ shop }, list] = await Promise.all([requireShop(), searchParams.then((params) => readListParams(params))])
-  const { settings, payments, total, enabledDevices, everPaid, hasPendingManual } = await getBillingData(shop, list)
+  const { settings, payments, total, enabledDevices, everPaid, hasPendingManual, referralBonus } = await getBillingData(shop, list)
   const methods = availableBillingMethods(settings).filter((m) => m !== "admin")
   const fee = monthlyFee(shop)
   const discount = activeDiscount(shop)
@@ -74,6 +75,18 @@ async function Billing({ searchParams }: { searchParams: SearchParams }) {
               </div>
             )}
             <div className="flex justify-between gap-4">
+              <span className="text-muted-foreground">রেফারেল বোনাস</span>
+              <span className="font-medium tabular-nums">
+                {referralBonus > 0 ? (
+                  formatTaka(referralBonus)
+                ) : (
+                  <Link href="/dashboard/referral" className="text-primary underline-offset-4 hover:underline">
+                    রেফার করে ছাড় নিন
+                  </Link>
+                )}
+              </span>
+            </div>
+            <div className="flex justify-between gap-4">
               <span className="text-muted-foreground">{expired ? "মেয়াদ শেষ হয়েছে" : "মেয়াদ আছে"}</span>
               <span className={expired ? "font-medium text-destructive" : "font-medium"}>{formatDate(shop.paidUntil)}</span>
             </div>
@@ -94,6 +107,7 @@ async function Billing({ searchParams }: { searchParams: SearchParams }) {
             deviceFee={env.deviceMonthlyFee}
             discount={discount && { kind: discount.kind, value: discount.value }}
             deviceLimit={shop.deviceLimit}
+            referralBonus={referralBonus}
             enabledDevices={enabledDevices}
             canChangeDevices={canChangeDevices(shop)}
             daysLeft={daysLeft(shop)}

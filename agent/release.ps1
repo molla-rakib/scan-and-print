@@ -12,12 +12,18 @@ $env:MUDRON_SERVER = $Server.TrimEnd("/")
 cargo build --release
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
+# The exe must run on a clean Windows: the Visual C++ runtime has to be linked in (.cargo/config.toml).
+$built = Join-Path $PSScriptRoot "target\release\mudron.exe"
+$text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($built))
+$needs = [regex]::Matches($text, '(?i)(vcruntime|msvcp)\d+\w*\.dll') | ForEach-Object { $_.Value } | Sort-Object -Unique
+if ($needs) { throw "mudron.exe needs $($needs -join ', '), which many PCs don't have. Check .cargo/config.toml and that RUSTFLAGS is not set." }
+
 $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 $out = Join-Path $PSScriptRoot "..\public\downloads"
 New-Item -ItemType Directory -Force $out | Out-Null
 
 $exe = Join-Path $out "Mudron.exe"
-Copy-Item "target\release\mudron.exe" $exe -Force
+Copy-Item $built $exe -Force
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 
 # Read by installed agents to decide whether to update (see src/update.rs).

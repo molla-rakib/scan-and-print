@@ -26,7 +26,12 @@ export function PendingPaymentsTable({ rows, shopName }: { rows: PaymentRow[]; s
               <div className="font-medium">{shopName(p.shopId)}</div>
               <div className="text-xs text-muted-foreground">{period(p.days)}{p.devices ? ` · ${formatNumber(p.devices)}টি ডিভাইস` : ""}</div>
             </TableCell>
-            <TableCell className="font-medium tabular-nums">{formatTaka(p.amount)}</TableCell>
+            <TableCell className="font-medium tabular-nums">
+              {formatTaka(p.amount)}
+              {!!p.creditUsed && (
+                <div className="text-xs font-normal text-emerald-700 dark:text-emerald-400">+ বোনাস {formatTaka(p.creditUsed)}</div>
+              )}
+            </TableCell>
             <TableCell>{SUBSCRIPTION_METHOD_LABELS[p.method as SubscriptionMethod]}</TableCell>
             <TableCell className="font-mono">{p.trxId}</TableCell>
             <TableCell className="font-mono">{p.senderNumber}</TableCell>

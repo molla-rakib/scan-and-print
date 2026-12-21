@@ -1,0 +1,5 @@
+# Link the Visual C++ runtime into the exe. Without this it needs VCRUNTIME140.dll / VCRUNTIME140_1.dll,
+# which many shop PCs don't have ("The code execution cannot proceed because VCRUNTIME140_1.dll was not found").
+# Cargo reads this file only when run from agent/ (or below); a RUSTFLAGS env var would override it.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

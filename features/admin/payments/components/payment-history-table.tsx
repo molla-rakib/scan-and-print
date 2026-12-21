@@ -42,7 +42,12 @@ export function PaymentHistoryTable({ rows, shopName }: { rows: PaymentRow[]; sh
           return (
             <TableRow key={p.id}>
               <TableCell className="font-medium">{shopName(p.shopId)}</TableCell>
-              <TableCell className="tabular-nums">{formatTaka(p.amount)}</TableCell>
+              <TableCell className="tabular-nums">
+                {formatTaka(p.amount)}
+                {!!p.creditUsed && (
+                  <div className="text-xs font-normal text-emerald-700 dark:text-emerald-400">+ বোনাস {formatTaka(p.creditUsed)}</div>
+                )}
+              </TableCell>
               <TableCell>{period(p.days)}{p.devices ? ` · ${formatNumber(p.devices)}টি ডিভাইস` : ""}</TableCell>
               <TableCell>{SUBSCRIPTION_METHOD_LABELS[(p.method ?? "admin") as SubscriptionMethod]}</TableCell>
               <TableCell className="font-mono text-xs">{p.trxId || "—"}</TableCell>

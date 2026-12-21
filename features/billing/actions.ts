@@ -17,23 +17,27 @@ import {
   platformEpsCredentials,
 } from "@/lib/billing"
 import { BkashError, createPayment } from "@/lib/bkash"
-import { BILLING_MONTHS, MAX_BILLING_DEVICES, billingAmount, normalizeBdPhone } from "@/lib/constants"
+import { BILLING_MONTHS, MAX_BILLING_DEVICES, billingAmount, normalizeBdPhone, referralCreditFor } from "@/lib/constants"
 import { env } from "@/lib/env"
 import { EpsError, initializeEpsPayment } from "@/lib/eps"
 import { SubscriptionPayment, type ShopDoc } from "@/lib/models"
+import { referralBalance } from "@/lib/referral"
 
 const monthsSchema = z.number().refine((m) => (BILLING_MONTHS as readonly number[]).includes(m))
 const devicesSchema = z.number().int().min(1).max(MAX_BILLING_DEVICES)
 
 /**
- * What a payment buys and costs. The owner's device count only counts in the renewal window; outside it the
+ * What a payment buys and costs, with the shop's referral bonus taken off. The owner's device count only counts in the renewal window; outside it the
  * payment carries no device count, so approving it later never undoes a limit the admin changed meanwhile.
  */
-function quote(shop: ShopDoc, months: number, devices: number) {
+async function quote(shop: ShopDoc, months: number, devices: number) {
   const chosen = canChangeDevices(shop) ? devices : undefined
+  const price = billingAmount(monthlyFee(shop, chosen ?? shop.deviceLimit), months)
+  const creditUsed = referralCreditFor(price, (await referralBalance(shop._id)).available)
   return {
     ...(chosen ? { devices: chosen } : {}),
-    amount: billingAmount(monthlyFee(shop, chosen ?? shop.deviceLimit), months),
+    ...(creditUsed ? { creditUsed } : {}),
+    amount: price - creditUsed,
     days: monthsToDays(months),
   }
 }
@@ -58,7 +62,7 @@ export async function submitManualPayment(input: z.input<typeof manualSchema>): 
   const data = parsed.data
   const sender = normalizeBdPhone(data.senderNumber)
   if (!sender) return fail("যে নম্বর থেকে টাকা পাঠিয়েছেন সেটি সঠিকভাবে লিখুন।")
-  const priced = quote(shop, data.months, data.devices)
+  const priced = await quote(shop, data.months, data.devices)
   if (priced.amount !== data.expectedAmount) return fail(PRICE_CHANGED)
 
   const settings = await getBillingSettings()
@@ -100,7 +104,7 @@ export async function startGatewayPayment(input: z.input<typeof gatewaySchema>):
   const settings = await getBillingSettings()
   if (!availableBillingMethods(settings).includes(method)) return fail("এই পদ্ধতি এখন চালু নেই।")
 
-  const { amount, ...rest } = quote(shop, months, devices)
+  const { amount, ...rest } = await quote(shop, months, devices)
   if (amount !== expectedAmount) return fail(PRICE_CHANGED)
   const payment = await SubscriptionPayment.create({
     shopId: shop._id,

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useAction } from "@/components/use-action"
-import { billingAmount, monthlyFeeFor, type ShopDiscount, type SubscriptionMethod } from "@/lib/constants"
+import { billingAmount, monthlyFeeFor, referralCreditFor, type ShopDiscount, type SubscriptionMethod } from "@/lib/constants"
 import { startGatewayPayment, submitManualPayment } from "../actions"
 
 export type PayMethod = Exclude<SubscriptionMethod, "admin">
@@ -15,12 +15,14 @@ export function usePayForm({
   deviceFee,
   discount,
   deviceLimit,
+  referralBonus,
   methods,
   manual,
 }: {
   deviceFee: number
   discount: ShopDiscount | null
   deviceLimit: number
+  referralBonus: number
   methods: PayMethod[]
   manual: { bkashNumber: string; nagadNumber: string }
 }) {
@@ -31,7 +33,9 @@ export function usePayForm({
   const [method, setMethod] = useState<PayMethod | null>(methods[0] ?? null)
   const [trxId, setTrxId] = useState("")
   const [sender, setSender] = useState("")
-  const amount = billingAmount(monthlyFee, months)
+  const price = billingAmount(monthlyFee, months)
+  const credit = referralCreditFor(price, referralBonus)
+  const amount = price - credit
   const isManual = method === "manual_bkash" || method === "manual_nagad"
   const ourNumber = method === "manual_bkash" ? manual.bkashNumber : method === "manual_nagad" ? manual.nagadNumber : ""
 
@@ -77,6 +81,8 @@ export function usePayForm({
     sender,
     setSender,
     monthlyFee,
+    price,
+    credit,
     amount,
     isManual,
     ourNumber,

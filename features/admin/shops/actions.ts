@@ -6,7 +6,8 @@ import { z } from "zod"
 import { fail, type ActionResult } from "@/lib/action-result"
 import { requireAdmin } from "@/lib/auth"
 import { extendShop } from "@/lib/billing"
-import { Agent, Device, Order, PrintJob, Shop, SubscriptionPayment, UploadPart } from "@/lib/models"
+import { Agent, Device, Order, PrintJob, ReferralCredit, Shop, SubscriptionPayment, UploadPart } from "@/lib/models"
+import { referralBalance, rewardReferrer } from "@/lib/referral"
 import { deleteFile } from "@/lib/storage"
 
 async function findShop(shopId: string) {
@@ -26,25 +27,32 @@ export async function setDeviceLimit(shopId: string, limit: number): Promise<Act
 
 /**
  * Records a payment: extends the subscription by `days` from today or from the current end date, whichever
- * is later, and stores the amount received (0 for a free extension, which doesn't count as income).
+ * is later, and stores the amount received (0 for a free extension, which doesn't count as income) and the
+ * referral bonus used on top of it.
  */
-export async function extendSubscription(shopId: string, days: number, amount: number): Promise<ActionResult> {
+export async function extendSubscription(shopId: string, days: number, amount: number, creditUsed: number): Promise<ActionResult> {
   const admin = await requireAdmin()
   const shop = await findShop(shopId)
   if (!shop) return fail("দোকান পাওয়া যায়নি।")
   if (!Number.isInteger(days) || days < 1 || days > 366) return fail("সঠিক দিন সংখ্যা দিন।")
   if (!Number.isFinite(amount) || amount < 0 || amount > 1_000_000) return fail("সঠিক টাকার পরিমাণ দিন।")
+  if (!Number.isInteger(creditUsed) || creditUsed < 0) return fail("রেফারেল বোনাসের পরিমাণ সঠিক নয়।")
+  if (creditUsed > 0 && creditUsed > (await referralBalance(shop._id)).available) return fail("দোকানের এত রেফারেল বোনাস জমা নেই।")
   const paidUntil = await extendShop(shop._id, days)
   await SubscriptionPayment.create({
     shopId: shop._id,
     method: "admin",
     status: "paid",
     amount,
+    ...(creditUsed ? { creditUsed } : {}),
     days,
     paidUntil,
     paidAt: new Date(),
     recordedBy: admin.email,
   })
+  if (amount > 0) {
+    await rewardReferrer(shop._id).catch((error) => console.error("Could not give the referral bonus", shop.id, error))
+  }
   refresh()
   return { ok: true }
 }
@@ -77,6 +85,7 @@ export async function deleteShop(shopId: string, confirm: string): Promise<Actio
   await Device.deleteMany({ shopId: shop._id })
   await Agent.deleteMany({ shopId: shop._id })
   await SubscriptionPayment.deleteMany({ shopId: shop._id })
+  await ReferralCredit.deleteMany({ shopId: shop._id })
   await Shop.deleteOne({ _id: shop._id })
   console.info("Shop deleted", shop.slug, String(shop._id), "files", files.length)
   refresh()

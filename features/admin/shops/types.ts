@@ -11,6 +11,8 @@ export type AdminShop = {
   baseFee: number
   monthlyFee: number
   discount: ShopDiscount | null
+  /** Referral bonus the shop has left, in taka. */
+  referralBonus: number
 }
 
 /** What `days` of service cost at the shop's (discounted) monthly fee, pro-rated by 30-day months. */

@@ -43,6 +43,10 @@ powershell -ExecutionPolicy Bypass -File agent/release.ps1   # builds, copies to
 # 2. commit public/downloads and deploy
 ```
 
+Building needs Rust and the Visual Studio C++ Build Tools ("Desktop development with C++"). The Visual C++ runtime is
+linked into the exe (`.cargo/config.toml`), because many shop PCs don't have it and Windows then refuses to start the
+program ("VCRUNTIME140_1.dll was not found"). `release.ps1` stops if the built exe still needs those DLLs.
+
 Installed agents check `/downloads/agent.json` 2 minutes after start and then every 6 hours. A newer
 version is downloaded, its SHA-256 checked, the current job finished, and the new exe installs itself
 and restarts. `release.ps1 -Server <url>` builds for another server (the default is

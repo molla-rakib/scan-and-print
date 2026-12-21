@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  GiftIcon,
   LayoutDashboardIcon,
   ListOrderedIcon,
   PrinterIcon,
@@ -55,6 +56,12 @@ const nav = [
     label: "বিল ও পেমেন্ট",
     icon: WalletIcon,
     color: "text-emerald-600",
+  },
+  {
+    href: "/dashboard/referral",
+    label: "রেফার করুন",
+    icon: GiftIcon,
+    color: "text-rose-600",
   },
   {
     href: "/dashboard/settings",

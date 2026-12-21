@@ -6,7 +6,7 @@ import { subscriptionExpired } from "@/lib/jobs"
 import type { ShopDoc } from "@/lib/models"
 import { ShopActions } from "./shop-actions"
 
-export type ShopRow = { shop: ShopDoc; ownerEmail: string; enabledDevices: number; monthlyJobs: number }
+export type ShopRow = { shop: ShopDoc; ownerEmail: string; enabledDevices: number; monthlyJobs: number; referralBonus: number }
 
 /** The admin's shops table: one row per shop with its owner, devices, fee, recent orders, end date and actions. */
 export function ShopsTable({ rows }: { rows: ShopRow[] }) {
@@ -25,7 +25,7 @@ export function ShopsTable({ rows }: { rows: ShopRow[] }) {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map(({ shop, ownerEmail, enabledDevices, monthlyJobs }) => {
+        {rows.map(({ shop, ownerEmail, enabledDevices, monthlyJobs, referralBonus }) => {
           const expired = subscriptionExpired(shop)
           return (
             <TableRow key={shop.id}>
@@ -54,6 +54,7 @@ export function ShopsTable({ rows }: { rows: ShopRow[] }) {
                     </div>
                   )
                 })()}
+                {referralBonus > 0 && <div className="text-xs text-muted-foreground">বোনাস জমা {formatTaka(referralBonus)}</div>}
               </TableCell>
               <TableCell className="tabular-nums">{formatNumber(monthlyJobs)}</TableCell>
               <TableCell className={expired ? "text-destructive" : undefined}>{formatDate(shop.paidUntil)}</TableCell>
@@ -76,6 +77,7 @@ export function ShopsTable({ rows }: { rows: ShopRow[] }) {
                     suspended: shop.status === "suspended",
                     baseFee: baseMonthlyFee(shop),
                     monthlyFee: monthlyFee(shop),
+                    referralBonus,
                     discount: shop.discount?.kind
                       ? {
                           kind: shop.discount.kind as "percent" | "fixed",

@@ -54,7 +54,12 @@ export function PaymentHistory({ payments, total, q, page }: { payments: Billing
                   <TableCell className="tabular-nums">
                     {p.days % DAYS_PER_MONTH === 0 ? `${formatNumber(p.days / DAYS_PER_MONTH)} মাস` : `${formatNumber(p.days)} দিন`}
                   </TableCell>
-                  <TableCell className="tabular-nums">{formatTaka(p.amount)}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {formatTaka(p.amount)}
+                    {!!p.creditUsed && (
+                      <div className="text-xs font-normal text-emerald-700 dark:text-emerald-400">+ বোনাস {formatTaka(p.creditUsed)}</div>
+                    )}
+                  </TableCell>
                   <TableCell>{SUBSCRIPTION_METHOD_LABELS[p.method as SubscriptionMethod]}</TableCell>
                   <TableCell className="font-mono text-xs">{p.trxId || "—"}</TableCell>
                   <TableCell>

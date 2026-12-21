@@ -3,6 +3,7 @@ import type { Types } from "mongoose"
 import { daysAgo, shopIsOpen, startOfMonthInDhaka } from "@/lib/jobs"
 import { containsRegex, type ListParams } from "@/lib/list-params"
 import { Device, PrintJob, Shop, SubscriptionPayment, User } from "@/lib/models"
+import { referralBalances } from "@/lib/referral"
 
 /** Totals for the stat cards: always over all shops, whatever the search or page. */
 export async function loadShopStats() {
@@ -39,7 +40,7 @@ async function shopSearchFilter(q: string) {
   }
 }
 
-/** One page of the shops table, newest first, with each row's owner email, enabled devices and 30-day orders. */
+/** One page of the shops table, newest first, with each row's owner email, enabled devices, 30-day orders and referral bonus. */
 export async function loadShopsPage({ q, skip, limit }: ListParams) {
   const filter = await shopSearchFilter(q)
   const [shops, total] = await Promise.all([
@@ -49,7 +50,7 @@ export async function loadShopsPage({ q, skip, limit }: ListParams) {
   const ids = shops.map((s) => s._id)
   const monthAgo = daysAgo(30)
 
-  const [owners, enabledDevices, monthlyJobs] = await Promise.all([
+  const [owners, enabledDevices, monthlyJobs, balances] = await Promise.all([
     User.find({ _id: { $in: shops.map((s) => s.ownerId) } }).select("email"),
     Device.aggregate<{ _id: Types.ObjectId; count: number }>([
       { $match: { enabled: true, shopId: { $in: ids } } },
@@ -59,6 +60,7 @@ export async function loadShopsPage({ q, skip, limit }: ListParams) {
       { $match: { queuedAt: { $gte: monthAgo }, shopId: { $in: ids } } },
       { $group: { _id: "$shopId", count: { $sum: 1 } } },
     ]),
+    referralBalances(ids),
   ])
   const countBy = (rows: { _id: Types.ObjectId; count: number }[], id: Types.ObjectId) => rows.find((row) => row._id.equals(id))?.count ?? 0
 
@@ -69,6 +71,7 @@ export async function loadShopsPage({ q, skip, limit }: ListParams) {
       ownerEmail: owners.find((o) => o._id.equals(shop.ownerId))?.email ?? "—",
       enabledDevices: countBy(enabledDevices, shop._id),
       monthlyJobs: countBy(monthlyJobs, shop._id),
+      referralBonus: balances.get(String(shop._id))?.available ?? 0,
     })),
   }
 }

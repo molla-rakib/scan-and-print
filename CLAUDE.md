@@ -19,7 +19,7 @@ Three roles:
 ## Commands
 
 ```bash
-docker compose up -d          # MongoDB (single-node replica set rs0); PDFs live in it via GridFS
+docker compose up -d          # MongoDB on localhost:27018 (single-node replica set rs0); PDFs live in it via GridFS
 npm run dev                   # Next.js dev server (http://localhost:3000)
 npm run build                 # production build — also catches Cache Components violations
 npm run lint                  # eslint
@@ -94,6 +94,8 @@ Agents authenticate with a bearer token; only its SHA-256 hash is stored.
 
 The real Windows agent is a Rust tray app in `agent/` (see `agent/README.md`; tao + wry + tray-icon, popups are `agent/ui/*.html`). The release exe installs itself per user and runs as a tray app; debug builds (`cargo build`) run in place against `http://localhost:3000`, and `mudron pair <CODE>` / `run [--dry-run --include-virtual]` are console commands for testing. For both-sides jobs it first makes the driver's own both-sides settings (built from a PrintTicket) the printer's per-user default, restoring it afterwards (`agent/src/job_defaults.rs`), because many drivers ignore SumatraPDF's `duplexlong`. It prints through the SumatraPDF CLI (downloaded from `public/downloads/` on first start, hash pinned in `agent/src/update.rs`). `scripts/dev-agent.mjs` speaks the same protocol for testing.
 
+The release exe must run on a clean Windows, so `agent/.cargo/config.toml` links the Visual C++ runtime into it (`+crt-static`), and `release.ps1` refuses an exe that still needs `VCRUNTIME140*.dll`. Always build from inside `agent/`, with `RUSTFLAGS` unset.
+
 **Releasing the agent:** bump `version` in `agent/Cargo.toml`, run `powershell -ExecutionPolicy Bypass -File agent/release.ps1` (builds for `https://mudron.org` and writes `public/downloads/Mudron.exe` + `agent.json`), then commit and deploy. Installed agents update themselves within ~6 hours.
 
 ### Auth and session
@@ -109,6 +111,8 @@ The real Windows agent is a Rust tray app in `agent/` (see `agent/README.md`; ta
 - **Cash** jobs print immediately; the customer gives name and/or phone as the shop's switches ask (`components/cash-checkout.tsx`). The dashboard polls via `components/live-refresh.tsx` and chimes with the customer and amount when a new cash job arrives (`latestCashOrder` in `lib/jobs.ts`).
 - **Billing.** Shops pay `DEVICE_MONTHLY_FEE` × device limit per month; new shops start with a `TRIAL_DAYS` trial. Owners pay at `/dashboard/billing` by manual bKash/Nagad Send Money (admin approves in `/dashboard/admin/payments`), our bKash merchant (`/api/billing/bkash/callback`) or EPS (`lib/eps.ts`, `/api/billing/eps/[result]`); the admin can still extend by hand. Methods and their credentials live in the `BillingSettings` document, edited at `/dashboard/admin/payment-setup`. Every `SubscriptionPayment` goes `pending` → `paid` / `failed` / `cancelled` / `rejected`; gateway results are always confirmed with the gateway's status API, and only `markPaid()` (`lib/billing.ts`, idempotent) extends `paidUntil`. "এই মাসের আয়" adds up this month's paid payments (Dhaka time); old records without `status` count as paid. The admin can give a shop a discount (`shop.discount`: % off or a fixed monthly fee, optional end date); always price with `monthlyFee(shop)`, never device limit × fee directly. Multi-month plans get 5% (3 months), 10% (6) or 15% (12) off on top: charge `billingAmount(monthlyFee(shop, devices), months)`. The owner picks the device count when paying, but only from `RENEW_NOTICE_DAYS` (5) before the end date (`canChangeDevices()`; never with a fixed-fee discount); otherwise it stays at `deviceLimit` and the admin adds devices. `markPaid()` sets the new limit from `payment.devices` and switches off extra enabled devices. After `paidUntil` the shop keeps printing for `GRACE_DAYS` (5) (`shopIsOpen` / `serviceEndsAt` in `lib/jobs.ts`); `features/dashboard-shell/components/subscription-banner.tsx` shows the orange (ending) / red (grace, stopped) banner at the top of the dashboard.
 
+- **Referral bonus** (`lib/referral.ts`). Each shop shares `/r/<code>` (`features/invite`; `proxy.ts` keeps the code in the `mudron_ref` cookie and onboarding fills it in) from `/dashboard/referral`. The new shop gets `welcome` taka when it joins; the inviting shop gets `reward` taka once the new shop's first real payment (amount above 0) is paid. Amounts and the on/off switch are `BillingSettings.referral` (Admin → পেমেন্ট সেটআপ); the reward is fixed on `shop.referral` when the shop joins. Bonus comes off the next payment, at most `REFERRAL_MAX_PERCENT` (50%) of it (`referralCreditFor`): `payment.amount` is the money received, `payment.creditUsed` the bonus. The balance is never stored: always read `referralBalance()` (`ReferralCredit` records minus `creditUsed` of paid and waiting manual payments).
+
 ## UI conventions
 
 - **Language.** The whole UI is Bangla; keep new user-facing strings (including error messages from APIs and actions) in Bangla. Payment wording is "ক্যাশ", never "নগদ" (that is a competing payment brand). Button labels like "Save" are English by user preference.
@@ -123,7 +127,7 @@ The real Windows agent is a Rust tray app in `agent/` (see `agent/README.md`; ta
 
 ## Production
 
-`https://mudron.org` runs on a VPS in Docker (`Dockerfile`, Next standalone output, `docker-compose.prod.yml`), behind a Caddy and a MongoDB 8 shared with another site (`deploy/infra`). How to deploy, back up and read logs: `deploy/README.md`. Vercel and MongoDB Atlas were the old production; they are no longer used once agents are on 1.3.0.
+`https://mudron.org` runs on a VPS in Docker (`Dockerfile`, Next standalone output, `docker-compose.prod.yml`), behind a Caddy and a MongoDB 8 shared with another site (`deploy/infra`). Deploys are manual: GitHub → Actions → Deploy → Run workflow (`.github/workflows/deploy.yml`) runs `deploy/deploy.sh` on the VPS, which deploys `main`; the repo and its run logs are public, so never print secrets or app logs there. Setup, backups and logs: `deploy/README.md`. Vercel and MongoDB Atlas were the old production; they are no longer used once agents are on 1.3.0.
 
 **Env read by prerendered pages is baked in at build time** (`APP_URL`, `GOOGLE_ANALYTICS_ID`, `DEVICE_MONTHLY_FEE`, `TRIAL_DAYS`, `TRIAL_DEVICE_LIMIT`), so they are Docker build args in `docker-compose.prod.yml`; add any new one there too, and rebuild after changing it.
 

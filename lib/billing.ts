@@ -7,6 +7,7 @@ import { env } from "@/lib/env"
 import type { EpsCredentials } from "@/lib/eps"
 import { rebalanceQueue } from "@/lib/jobs"
 import { BillingSettings, Device, Shop, SubscriptionPayment, type BillingSettingsDoc, type ShopDoc } from "@/lib/models"
+import { rewardReferrer } from "@/lib/referral"
 
 // Shops paying their subscription to us. Every method shares one flow: a SubscriptionPayment is created as
 // "pending", then becomes paid / failed / cancelled / rejected. Only markPaid() extends the subscription.
@@ -137,6 +138,9 @@ export async function markPaid(paymentId: Types.ObjectId, extra: { trxId?: strin
     await switchOffExtraDevices(payment.shopId, payment.devices).catch((error) =>
       console.error("Could not switch off extra devices", payment.shopId, error)
     )
+  }
+  if (payment.amount > 0) {
+    await rewardReferrer(payment.shopId).catch((error) => console.error("Could not give the referral bonus", payment.shopId, error))
   }
   return true
 }

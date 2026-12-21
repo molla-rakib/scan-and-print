@@ -35,6 +35,24 @@ export async function updateManualBilling(input: z.input<typeof manualSchema>): 
   return { ok: true }
 }
 
+const referralSchema = z.object({
+  enabled: z.boolean(),
+  reward: z.number().int().min(0).max(10_000),
+  welcome: z.number().int().min(0).max(10_000),
+})
+
+/** Bonuses for shops that join from now on; those that already joined keep what was promised. */
+export async function updateReferral(input: z.input<typeof referralSchema>): Promise<ActionResult> {
+  await requireAdmin()
+  const parsed = referralSchema.safeParse(input)
+  if (!parsed.success) return fail("বোনাস ০ থেকে ১০,০০০ টাকার মধ্যে পূর্ণ সংখ্যায় দিন।")
+  const settings = await getBillingSettings()
+  settings.set({ referral: parsed.data })
+  await settings.save()
+  refresh()
+  return { ok: true }
+}
+
 const bkashSchema = z.object({
   enabled: z.boolean(),
   sandbox: z.boolean(),

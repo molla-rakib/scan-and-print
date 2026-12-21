@@ -41,6 +41,7 @@ export function PayForm({
   deviceFee,
   discount,
   deviceLimit,
+  referralBonus,
   enabledDevices,
   canChangeDevices,
   daysLeft,
@@ -54,6 +55,8 @@ export function PayForm({
   /** The shop's admin-given discount, if any. */
   discount: ShopDiscount | null
   deviceLimit: number
+  /** Referral bonus the shop has left, in taka; part of it is taken off this payment. */
+  referralBonus: number
   enabledDevices: number
   /** Whether the device count may change with this payment (only when renewal is due). */
   canChangeDevices: boolean
@@ -78,11 +81,13 @@ export function PayForm({
     sender,
     setSender,
     monthlyFee,
+    price,
+    credit,
     amount,
     isManual,
     ourNumber,
     submit,
-  } = usePayForm({ deviceFee, discount, deviceLimit, methods, manual })
+  } = usePayForm({ deviceFee, discount, deviceLimit, referralBonus, methods, manual })
 
   if (methods.length === 0) {
     return (
@@ -250,11 +255,21 @@ export function PayForm({
         ))}
 
       <div className="flex flex-col-reverse items-stretch gap-3 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="text-sm text-muted-foreground">
-          মোট{" "}
-          <span className="text-lg font-semibold text-foreground">
-            {formatTaka(amount)}
+        <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">
+          <span>
+            মোট{" "}
+            {credit > 0 && (
+              <span className="line-through">{formatTaka(price)}</span>
+            )}{" "}
+            <span className="text-lg font-semibold text-foreground">
+              {formatTaka(amount)}
+            </span>
           </span>
+          {credit > 0 && (
+            <span className="font-medium text-emerald-700 dark:text-emerald-400">
+              রেফারেল বোনাস থেকে {formatTaka(credit)} ছাড়
+            </span>
+          )}
         </div>
         <Button
           type="submit"

@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { Bullets, ContentPage, Section, WhatsAppHelp } from "@/components/content-page"
-import { QUEUE_EXPIRY_HOURS, formatNumber, formatTaka } from "@/lib/constants"
+import { QUEUE_EXPIRY_HOURS, REFERRAL_MAX_PERCENT, formatNumber, formatTaka } from "@/lib/constants"
 import { env } from "@/lib/env"
 
 /** /terms: terms of use. */
@@ -42,6 +42,10 @@ export function TermsPage() {
               ড্যাশবোর্ডের &quot;বিল ও পেমেন্ট&quot; পেজ থেকে দেওয়া যায়।
             </>,
             "একসাথে ৩ মাসের ফি দিলে ৫%, ৬ মাসের দিলে ১০% আর ১২ মাসের দিলে ১৫% ছাড়।",
+            <>
+              রেফারেল বোনাস শুধু সাবস্ক্রিপশনের ফিতে ছাড় হিসেবে ব্যবহার করা যায় (একটি পেমেন্টের সর্বোচ্চ {formatNumber(REFERRAL_MAX_PERCENT)}%),
+              টাকা হিসেবে তোলা যায় না। নিজেকে বা ভুয়া দোকান রেফার করলে বোনাস বাতিল হতে পারে।
+            </>,
             "মেয়াদ শেষের ৫ দিন আগে থেকে ড্যাশবোর্ডে জানানো হয়। মেয়াদ শেষের পর আরও ৫ দিন ফ্রি চালু থাকে, এরপর নতুন অর্ডার নেওয়া বন্ধ হয়ে যায়; ফি দিলেই আবার চালু হয়।",
             "ডিভাইসের সংখ্যা মেয়াদ বাড়ানোর সময় (মেয়াদ শেষের ৫ দিন আগে থেকে) বেছে নেওয়া যায়। মেয়াদের মাঝে ডিভাইস বাড়াতে আমাদের সাথে যোগাযোগ করতে হয়।",
             "পরিশোধিত ফি সাধারণত ফেরতযোগ্য নয়। আমাদের ত্রুটির কারণে সেবা না পেলে যোগাযোগ করুন, আমরা মেয়াদ বাড়িয়ে বা টাকা ফেরত দিয়ে সমাধান করব।",

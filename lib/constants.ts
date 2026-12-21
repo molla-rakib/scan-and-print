@@ -313,6 +313,14 @@ export function billingAmount(monthlyFee: number, months: number) {
 }
 export const DAYS_PER_MONTH = 30
 
+/** At most this share of one subscription payment can be paid with referral bonus; the rest stays for the next one. */
+export const REFERRAL_MAX_PERCENT = 50
+
+/** How much referral bonus goes into a payment of `price` when the shop has `available` left. Whole taka. */
+export function referralCreditFor(price: number, available: number) {
+  return Math.max(0, Math.min(Math.floor(available), Math.floor((price * REFERRAL_MAX_PERCENT) / 100)))
+}
+
 /** Support contact on WhatsApp, shown on the install guide, support page and footer. */
 export const SUPPORT_WHATSAPP = {
   display: "+880 1521-505130",

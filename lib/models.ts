@@ -107,6 +107,15 @@ const discountSchema = new Schema(
   { _id: false }
 )
 
+// Set when the shop joined with another shop's referral code: who invited it, and the bonus promised then.
+const referralSchema = new Schema(
+  {
+    shopId: { type: ObjectId, ref: "Shop", required: true },
+    reward: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+)
+
 const shopSchema = new Schema(
   {
     ownerId: { type: ObjectId, ref: "User", required: true, index: true },
@@ -125,6 +134,9 @@ const shopSchema = new Schema(
     photo: { type: photoSchema, default: () => ({}), required: true },
     status: { type: String, enum: ["active", "suspended"], default: "active" },
     discount: { type: discountSchema },
+    // The code this shop shares with others (ensureReferralCode), and who invited this shop.
+    referralCode: { type: String, index: { unique: true, sparse: true } },
+    referral: { type: referralSchema },
     // Billing: the shop pays per enabled device.
     deviceLimit: { type: Number, default: 1 },
     paidUntil: { type: Date, required: true },
@@ -132,6 +144,8 @@ const shopSchema = new Schema(
   },
   { timestamps: true }
 )
+
+shopSchema.index({ "referral.shopId": 1 }, { sparse: true })
 
 export const Shop = defineModel("Shop", shopSchema)
 export type ShopDoc = HydratedDocument<InferSchemaType<typeof shopSchema>>
@@ -284,7 +298,10 @@ const subscriptionPaymentSchema = new Schema(
     shopId: { type: ObjectId, ref: "Shop", required: true, index: true },
     method: { type: String, enum: SUBSCRIPTION_METHODS, default: "admin" },
     status: { type: String, enum: SUBSCRIPTION_STATUSES, default: "paid" },
+    // Money received, after `creditUsed`.
     amount: { type: Number, required: true },
+    // Referral bonus taken off the price (see lib/referral.ts).
+    creditUsed: { type: Number },
     days: { type: Number, required: true },
     // Device count the owner chose with this payment; becomes the shop's device limit when paid.
     devices: { type: Number },
@@ -309,6 +326,25 @@ subscriptionPaymentSchema.index({ status: 1, method: 1 })
 
 export const SubscriptionPayment = defineModel("SubscriptionPayment", subscriptionPaymentSchema)
 
+/* ----------------------------- Referral bonuses ----------------------------- */
+
+// Bonus a shop earned, in taka off its subscription: "reward" when a shop it invited paid for the first time,
+// "welcome" for joining with someone's code. Spending is recorded on the payment (creditUsed).
+const referralCreditSchema = new Schema(
+  {
+    // "reward:<invited shop>" or "welcome:<new shop>", so each bonus is given once.
+    key: { type: String, required: true, unique: true },
+    shopId: { type: ObjectId, ref: "Shop", required: true, index: true },
+    kind: { type: String, enum: ["reward", "welcome"], required: true },
+    amount: { type: Number, required: true, min: 0 },
+    // The other shop: the one invited, or the one that invited.
+    fromShopId: { type: ObjectId, ref: "Shop", required: true },
+  },
+  { timestamps: true }
+)
+
+export const ReferralCredit = defineModel("ReferralCredit", referralCreditSchema)
+
 /* ----------------------------- Billing settings ----------------------------- */
 
 // How shops pay us, set by the admin in Admin → পেমেন্ট সেটআপ. A single document (key "billing").
@@ -316,6 +352,19 @@ export const SubscriptionPayment = defineModel("SubscriptionPayment", subscripti
 const billingSettingsSchema = new Schema(
   {
     key: { type: String, required: true, unique: true, default: "billing" },
+    // Referral bonuses in taka: for the shop that invites, and for the new shop that joins with its code.
+    referral: {
+      type: new Schema(
+        {
+          enabled: { type: Boolean, default: true },
+          reward: { type: Number, default: 100, min: 0 },
+          welcome: { type: Number, default: 50, min: 0 },
+        },
+        { _id: false }
+      ),
+      default: () => ({}),
+      required: true,
+    },
     manual: {
       type: new Schema(
         {

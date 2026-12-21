@@ -19,7 +19,7 @@ export function OnboardingForm({
   trialDays: number
   defaultDevices: number
 }) {
-  const { fields, setName, setSlug, setAddress, setPhone, setDevices, submit, status } = useOnboardingForm(defaultDevices)
+  const { fields, setName, setSlug, setAddress, setPhone, setDevices, setReferralCode, submit, status } = useOnboardingForm(defaultDevices)
   const busy = status !== "idle"
 
   return (
@@ -61,6 +61,19 @@ export function OnboardingForm({
             </div>
             <FieldDescription>ফ্রি ট্রায়াল শেষ হওয়ার আগে পেমেন্টের সময় ডিভাইসের সংখ্যা আবার বদলাতে পারবেন।</FieldDescription>
           </FieldSet>
+          <Field>
+            <FieldLabel htmlFor="referral">রেফারেল কোড</FieldLabel>
+            <Input
+              id="referral"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={20}
+              placeholder="ঐচ্ছিক"
+              value={fields.referralCode}
+              onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+            />
+            <FieldDescription>অন্য কোনো দোকান আপনাকে কোড দিলে লিখুন, প্রথম পেমেন্টে বোনাস ছাড় পাবেন।</FieldDescription>
+          </Field>
           <Button type="submit" size="lg" disabled={busy}>
             {busy && <Spinner />} {SUBMIT_LABEL[status]}
           </Button>
