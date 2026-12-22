@@ -11,6 +11,9 @@ import {
 } from "@/lib/constants"
 import type { PaymentRow } from "../queries"
 import { period } from "../period"
+import { DeletePaymentButton } from "./delete-payment-button"
+
+const MANUAL: SubscriptionMethod[] = ["manual_bkash", "manual_nagad"]
 
 const STATUS_BADGE: Record<SubscriptionStatus, string> = {
   pending: "border-0 bg-amber-500/15 text-amber-700 dark:text-amber-400",
@@ -20,7 +23,7 @@ const STATUS_BADGE: Record<SubscriptionStatus, string> = {
   rejected: "border-0 bg-destructive/10 text-destructive",
 }
 
-/** Every subscription payment except abandoned gateway attempts, with its status and who recorded it. */
+/** Every subscription payment except abandoned gateway attempts, with its status, who recorded it and a delete button. */
 export function PaymentHistoryTable({ rows, shopName }: { rows: PaymentRow[]; shopName: (id: unknown) => string }) {
   return (
     <Table>
@@ -34,6 +37,7 @@ export function PaymentHistoryTable({ rows, shopName }: { rows: PaymentRow[]; sh
           <TableHead>অবস্থা</TableHead>
           <TableHead>সময়</TableHead>
           <TableHead>যিনি করেছেন</TableHead>
+          <TableHead />
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -56,6 +60,15 @@ export function PaymentHistoryTable({ rows, shopName }: { rows: PaymentRow[]; sh
               </TableCell>
               <TableCell className="text-muted-foreground">{formatDateTime(p.paidAt ?? p.createdAt)}</TableCell>
               <TableCell className="text-xs text-muted-foreground">{p.recordedBy || p.submittedBy || "—"}</TableCell>
+              <TableCell>
+                <DeletePaymentButton
+                  paymentId={p.id}
+                  label={`${shopName(p.shopId)} · ${formatTaka(p.amount)} · ${formatDateTime(p.paidAt ?? p.createdAt)}`}
+                  paid={status === "paid"}
+                  // Only paid payments and manual ones waiting for approval hold their bonus (referralBalances).
+                  bonusBack={status === "paid" || (status === "pending" && MANUAL.includes(p.method as SubscriptionMethod)) ? (p.creditUsed ?? 0) : 0}
+                />
+              </TableCell>
             </TableRow>
           )
         })}

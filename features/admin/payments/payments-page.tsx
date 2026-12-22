@@ -1,5 +1,5 @@
 import { Suspense } from "react"
-import { ClockIcon, ReceiptTextIcon } from "lucide-react"
+import { ClockIcon } from "lucide-react"
 import { IconTile } from "@/components/icon-tile"
 import { TablePagination } from "@/components/table-pagination"
 import { TableSearch } from "@/components/table-search"
@@ -8,83 +8,53 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { requireAdmin } from "@/lib/auth"
 import { connectDb } from "@/lib/db"
 import { readListParams } from "@/lib/list-params"
-import { PaymentHistoryTable } from "./components/payment-history-table"
 import { PendingPaymentsTable } from "./components/pending-payments-table"
-import { loadPayments } from "./queries"
+import { SEARCH_PLACEHOLDER } from "./constants"
+import { loadWaitingPayments } from "./queries"
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
-const SEARCH_PLACEHOLDER = "দোকান, TrxID বা নম্বর"
-
-/** /dashboard/admin/payments: manual payments to approve (`?pq=&ppage=`) and the payment history (`?hq=&hpage=`). */
+/** /dashboard/admin/payments: manual payments to approve (`?pq=&ppage=`). The history is the next tab. */
 export function PaymentsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Suspense fallback={<Skeleton className="h-96" />}>
-      <Payments searchParams={searchParams} />
+      <Waiting searchParams={searchParams} />
     </Suspense>
   )
 }
 
-async function Payments({ searchParams }: { searchParams: SearchParams }) {
+async function Waiting({ searchParams }: { searchParams: SearchParams }) {
   await requireAdmin()
   await connectDb()
-  const params = await searchParams
-  const pendingList = readListParams(params, "p")
-  const historyList = readListParams(params, "h")
-  const { waiting, recent, shopName } = await loadPayments(pendingList, historyList)
+  const list = readListParams(await searchParams, "p")
+  const { rows, total, shopName } = await loadWaitingPayments(list)
 
   return (
-    <>
-      <Card className="min-w-0">
-        <CardHeader>
-          <div className="flex items-center gap-3">
-            <IconTile icon={ClockIcon} tone="amber" />
-            <div>
-              <CardTitle>যাচাইয়ের অপেক্ষায়</CardTitle>
-              <CardDescription>আমাদের বিকাশ/নগদ অ্যাকাউন্টে টাকা এসেছে কিনা দেখে Approve করুন।</CardDescription>
-            </div>
+    <Card className="min-w-0">
+      <CardHeader>
+        <div className="flex items-center gap-3">
+          <IconTile icon={ClockIcon} tone="amber" />
+          <div>
+            <CardTitle>যাচাইয়ের অপেক্ষায়</CardTitle>
+            <CardDescription>আমাদের বিকাশ/নগদ অ্যাকাউন্টে টাকা এসেছে কিনা দেখে Approve করুন।</CardDescription>
           </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {waiting.total === 0 && !pendingList.q ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">কোনো পেমেন্ট অপেক্ষায় নেই।</p>
-          ) : (
-            <>
-              <TableSearch prefix="p" placeholder={SEARCH_PLACEHOLDER} />
-              {waiting.rows.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">কোনো পেমেন্ট মেলেনি।</p>
-              ) : (
-                <PendingPaymentsTable rows={waiting.rows} shopName={shopName} />
-              )}
-              <TablePagination prefix="p" page={pendingList.page} total={waiting.total} />
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="min-w-0">
-        <CardHeader>
-          <div className="flex items-center gap-3">
-            <IconTile icon={ReceiptTextIcon} tone="violet" />
-            <CardTitle>সাম্প্রতিক পেমেন্ট</CardTitle>
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {recent.total === 0 && !historyList.q ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">এখনো কোনো পেমেন্ট নেই।</p>
-          ) : (
-            <>
-              <TableSearch prefix="h" placeholder={SEARCH_PLACEHOLDER} />
-              {recent.rows.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">কোনো পেমেন্ট মেলেনি।</p>
-              ) : (
-                <PaymentHistoryTable rows={recent.rows} shopName={shopName} />
-              )}
-              <TablePagination prefix="h" page={historyList.page} total={recent.total} />
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </>
+        </div>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {total === 0 && !list.q ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">কোনো পেমেন্ট অপেক্ষায় নেই।</p>
+        ) : (
+          <>
+            <TableSearch prefix="p" placeholder={SEARCH_PLACEHOLDER} />
+            {rows.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">কোনো পেমেন্ট মেলেনি।</p>
+            ) : (
+              <PendingPaymentsTable rows={rows} shopName={shopName} />
+            )}
+            <TablePagination prefix="p" page={list.page} total={total} />
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }

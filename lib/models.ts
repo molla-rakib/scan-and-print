@@ -1,6 +1,14 @@
 import "server-only"
 import mongoose, { Schema, type HydratedDocument, type InferSchemaType, type Model } from "mongoose"
-import { JOB_KINDS, JOB_STATUSES, PAPER_SIZES, SUBSCRIPTION_METHODS, SUBSCRIPTION_STATUSES } from "@/lib/constants"
+import {
+  DEFAULT_SUPPORT_MESSAGE,
+  DEFAULT_SUPPORT_WHATSAPP,
+  JOB_KINDS,
+  JOB_STATUSES,
+  PAPER_SIZES,
+  SUBSCRIPTION_METHODS,
+  SUBSCRIPTION_STATUSES,
+} from "@/lib/constants"
 
 const { ObjectId } = Schema.Types
 
@@ -417,6 +425,35 @@ const billingSettingsSchema = new Schema(
 
 export const BillingSettings = defineModel("BillingSettings", billingSettingsSchema)
 export type BillingSettingsDoc = HydratedDocument<InferSchemaType<typeof billingSettingsSchema>>
+
+/* ------------------------------- Site settings ------------------------------- */
+
+// Site-wide settings, set by the admin in Admin → সাধারণ. A single document (key "site").
+const siteSettingsSchema = new Schema(
+  {
+    key: { type: String, required: true, unique: true, default: "site" },
+    support: {
+      type: new Schema(
+        {
+          // Our WhatsApp numbers (01XXXXXXXXX). The first is the main one, shown in the footer and help boxes;
+          // /support lists them all, each with its label (e.g. "বিল ও পেমেন্ট").
+          whatsapp: {
+            type: [new Schema({ number: { type: String, required: true }, label: { type: String, default: "" } }, { _id: false })],
+            default: () => [{ number: DEFAULT_SUPPORT_WHATSAPP, label: "" }],
+          },
+          // Typed into the chat when a visitor opens one of the numbers.
+          message: { type: String, default: DEFAULT_SUPPORT_MESSAGE },
+        },
+        { _id: false }
+      ),
+      default: () => ({}),
+      required: true,
+    },
+  },
+  { timestamps: true }
+)
+
+export const SiteSettings = defineModel("SiteSettings", siteSettingsSchema)
 
 /* -------------------------------- Transfers -------------------------------- */
 

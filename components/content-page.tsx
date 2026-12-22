@@ -2,7 +2,7 @@ import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
 import { Button } from "@/components/ui/button"
 import { WhatsAppIcon } from "@/components/whatsapp-icon"
-import { SUPPORT_WHATSAPP } from "@/lib/constants"
+import { WithSupportContacts } from "@/components/support-contacts"
 import { cn } from "@/lib/utils"
 
 /** Public text page (guide, terms, privacy, support): site header, a title block, the content and the footer. */
@@ -70,15 +70,23 @@ export function WhatsAppHelp({ text = "কোনো সমস্যা হলে
         <span className="font-semibold">সাহায্য লাগবে?</span>
         <span className="text-muted-foreground">{text}</span>
       </div>
-      <Button
-        variant="outline"
-        size="lg"
-        className="h-11 shrink-0 bg-background"
-        render={<a href={SUPPORT_WHATSAPP.href} target="_blank" rel="noopener noreferrer" />}
-        nativeButton={false}
-      >
-        <WhatsAppIcon className="size-6" /> {SUPPORT_WHATSAPP.display}
-      </Button>
+      <WithSupportContacts fallback={<WhatsAppButton href="/support" label="WhatsApp" />}>
+        {({ main }) => <WhatsAppButton href={main.href} label={main.display} />}
+      </WithSupportContacts>
     </div>
+  )
+}
+
+function WhatsAppButton({ href, label }: { href: string; label: string }) {
+  return (
+    <Button
+      variant="outline"
+      size="lg"
+      className="h-11 shrink-0 bg-background"
+      render={<a href={href} target="_blank" rel="noopener noreferrer" />}
+      nativeButton={false}
+    >
+      <WhatsAppIcon className="size-6" /> {label}
+    </Button>
   )
 }

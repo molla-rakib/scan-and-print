@@ -321,8 +321,23 @@ export function referralCreditFor(price: number, available: number) {
   return Math.max(0, Math.min(Math.floor(available), Math.floor((price * REFERRAL_MAX_PERCENT) / 100)))
 }
 
-/** Support contact on WhatsApp, shown on the install guide, support page and footer. */
-export const SUPPORT_WHATSAPP = {
-  display: "+880 1521-505130",
-  href: "https://wa.me/8801521505130",
+/* ------------------------------ Support contact ------------------------------ */
+
+// Our WhatsApp numbers are set in Admin → সাধারণ (SiteSettings.support, read with getSupportContacts()).
+
+/** The support number a new database starts with, and the fallback if none is saved. */
+export const DEFAULT_SUPPORT_WHATSAPP = "01521505130"
+/** Text the customer's WhatsApp starts the chat with, so support messages stand out from other chats. */
+export const DEFAULT_SUPPORT_MESSAGE = "আসসালামু আলাইকুম, মুদ্রণ সাপোর্ট দরকার।"
+export const MAX_SUPPORT_NUMBERS = 5
+
+/** "01521505130" → "+880 1521-505130", in English digits so it is easy to type into WhatsApp. */
+export function formatWhatsApp(number: string) {
+  return `+880 ${number.slice(1, 5)}-${number.slice(5)}`
+}
+
+/** A wa.me link that opens a chat with `number`, with `message` already typed in. */
+export function whatsAppHref(number: string, message = "") {
+  const text = message.trim() ? `?text=${encodeURIComponent(message.trim())}` : ""
+  return `https://wa.me/880${number.slice(1)}${text}`
 }

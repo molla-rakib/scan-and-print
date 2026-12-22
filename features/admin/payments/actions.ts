@@ -27,3 +27,16 @@ export async function rejectPayment(paymentId: string, reason: string): Promise<
   refresh()
   return { ok: true }
 }
+
+/**
+ * Deletes a payment record for good (e.g. a test or a mistake). The shop's end date stays as it is, the
+ * payment no longer counts in this month's income, and bonus it used goes back to the shop's balance.
+ */
+export async function deletePayment(paymentId: string): Promise<ActionResult> {
+  await requireAdmin()
+  if (!isValidObjectId(paymentId)) return fail("পেমেন্ট পাওয়া যায়নি।")
+  const { deletedCount } = await SubscriptionPayment.deleteOne({ _id: paymentId })
+  if (!deletedCount) return fail("পেমেন্টটি আগেই মুছে ফেলা হয়েছে।")
+  refresh()
+  return { ok: true }
+}

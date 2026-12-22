@@ -1,10 +1,11 @@
 import { WhatsAppIcon } from "@/components/whatsapp-icon"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { SUPPORT_WHATSAPP } from "@/lib/constants"
+import { getSupportContacts } from "@/lib/support"
 
-/** Below the subscription card: who to contact about payments or a bigger device limit. */
-export function BillingHelpCard() {
+/** Below the subscription card: who to contact about payments or a bigger device limit (our main WhatsApp number). */
+export async function BillingHelpCard() {
+  const { main } = await getSupportContacts()
   return (
     <Card className="min-w-0">
       <CardContent className="flex flex-col gap-3 text-sm">
@@ -20,10 +21,10 @@ export function BillingHelpCard() {
         <Button
           variant="outline"
           className="w-full"
-          render={<a href={SUPPORT_WHATSAPP.href} target="_blank" rel="noopener noreferrer" />}
+          render={<a href={main.href} target="_blank" rel="noopener noreferrer" />}
           nativeButton={false}
         >
-          <WhatsAppIcon className="size-4" /> {SUPPORT_WHATSAPP.display}
+          <WhatsAppIcon className="size-4" /> {main.display}
         </Button>
       </CardContent>
     </Card>

@@ -1,22 +1,18 @@
 import Link from "next/link"
 import { BookOpenIcon, HelpCircleIcon } from "lucide-react"
 import { Bullets, ContentPage, Section, WhatsAppHelp } from "@/components/content-page"
+import { Skeleton } from "@/components/ui/skeleton"
+import { WithSupportContacts } from "@/components/support-contacts"
 import { WhatsAppIcon } from "@/components/whatsapp-icon"
-import { SUPPORT_WHATSAPP } from "@/lib/constants"
 
-const cards = [
-  {
-    icon: WhatsAppIcon,
-    title: "WhatsApp",
-    text: SUPPORT_WHATSAPP.display,
-    href: SUPPORT_WHATSAPP.href,
-    external: true,
-  },
-  { icon: BookOpenIcon, title: "ইনস্টল গাইড", text: "এজেন্ট সেটআপের ধাপগুলো", href: "/guide", external: false },
-  { icon: HelpCircleIcon, title: "প্রশ্নোত্তর", text: "সাধারণ প্রশ্নের উত্তর", href: "/#faq", external: false },
+const cardClass = "flex flex-col gap-2 rounded-xl border p-5 transition-colors hover:border-primary hover:bg-primary/5"
+
+const pages = [
+  { icon: BookOpenIcon, title: "ইনস্টল গাইড", text: "এজেন্ট সেটআপের ধাপগুলো", href: "/guide" },
+  { icon: HelpCircleIcon, title: "প্রশ্নোত্তর", text: "সাধারণ প্রশ্নের উত্তর", href: "/#faq" },
 ]
 
-/** /support: how to reach us. */
+/** /support: how to reach us. Every WhatsApp number from Admin → সাধারণ gets a card. */
 export function SupportPage() {
   return (
     <ContentPage
@@ -25,13 +21,19 @@ export function SupportPage() {
       intro="ইনস্টল, প্রিন্টার, পেমেন্ট বা বিল নিয়ে যেকোনো প্রশ্ন বা সমস্যায় আমাদের জানান।"
     >
       <div className="grid gap-4 sm:grid-cols-3">
-        {cards.map((card) => (
-          <Link
-            key={card.title}
-            href={card.href}
-            {...(card.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-            className="flex flex-col gap-2 rounded-xl border p-5 transition-colors hover:border-primary hover:bg-primary/5"
-          >
+        <WithSupportContacts fallback={<Skeleton className="h-[124px] rounded-xl" />}>
+          {({ all }) =>
+            all.map((contact) => (
+              <a key={contact.number} href={contact.href} target="_blank" rel="noopener noreferrer" className={cardClass}>
+                <WhatsAppIcon className="size-6" />
+                <span className="font-semibold">{contact.label || "WhatsApp"}</span>
+                <span className="text-sm text-muted-foreground">{contact.display}</span>
+              </a>
+            ))
+          }
+        </WithSupportContacts>
+        {pages.map((card) => (
+          <Link key={card.title} href={card.href} className={cardClass}>
             <card.icon className="size-6 text-primary" />
             <span className="font-semibold">{card.title}</span>
             <span className="text-sm text-muted-foreground">{card.text}</span>

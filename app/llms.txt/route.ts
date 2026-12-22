@@ -1,9 +1,14 @@
+import { connection } from "next/server"
 import { env } from "@/lib/env"
 import { seo, siteUrl } from "@/lib/seo"
+import { getSupportContacts } from "@/lib/support"
 
 // https://llmstxt.org — a plain description of the site for AI agents and LLM crawlers.
-// Prerendered at build time (prices come from the build's env, like the home page).
-export function GET() {
+// Prices come from the build's env, like the home page; the support numbers are read per request (Admin → সাধারণ).
+export async function GET() {
+  await connection()
+  const { all } = await getSupportContacts()
+  const whatsapp = all.map((c) => (c.label ? `${c.display} (${c.label})` : c.display)).join(", ")
   const fee = env.deviceMonthlyFee
   const trial = env.trialDays
   const body = `# ${seo.nameEn} (${seo.name})
@@ -56,7 +61,7 @@ Language of the site: Bangla (bn). Country: Bangladesh. Currency: BDT (৳).
 
 - [Home page](${siteUrl("/")}): what Mudron does, features, pricing and FAQ (Bangla)
 - [Install guide](${siteUrl("/guide")}): step by step setup of the Windows print agent (Bangla)
-- [Support](${siteUrl("/support")}): contact on WhatsApp, +880 1521-505130
+- [Support](${siteUrl("/support")}): contact on WhatsApp, ${whatsapp}
 - [Terms](${siteUrl("/terms")}) and [Privacy policy](${siteUrl("/privacy")}) (Bangla)
 - [Shop sign-in](${siteUrl("/login")}): shop owners sign in with Google
 - [Sitemap](${siteUrl("/sitemap.xml")}): the home page and every shop's order page (/s/<shop>)

@@ -2,7 +2,7 @@ import Link from "next/link"
 import { Logo } from "@/components/logo"
 import { WhatsAppIcon } from "@/components/whatsapp-icon"
 import { siteNav } from "@/components/site-header"
-import { SUPPORT_WHATSAPP } from "@/lib/constants"
+import { WithSupportContacts } from "@/components/support-contacts"
 
 const legal = [
   { href: "/terms", label: "শর্তাবলি" },
@@ -32,14 +32,19 @@ export function SiteFooter() {
               </Link>
             ))}
           </nav>
-          <a
-            href={SUPPORT_WHATSAPP.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 hover:text-foreground"
+          <WithSupportContacts
+            fallback={
+              <span className="inline-flex items-center gap-1.5">
+                <WhatsAppIcon /> WhatsApp
+              </span>
+            }
           >
-            <WhatsAppIcon /> WhatsApp: {SUPPORT_WHATSAPP.display}
-          </a>
+            {({ main }) => (
+              <a href={main.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-foreground">
+                <WhatsAppIcon /> WhatsApp: {main.display}
+              </a>
+            )}
+          </WithSupportContacts>
           <span>© মুদ্রণ</span>
         </div>
       </div>
