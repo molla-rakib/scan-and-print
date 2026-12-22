@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server"
+import { rateLimit } from "@/lib/api"
 import { connectDb } from "@/lib/db"
 import { Shop, Transfer } from "@/lib/models"
 import { closeExpiredTransfers, transferView } from "@/lib/transfers"
 
 /** The customer's phone polls this: the session's state and files, and the shop's name. */
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const limited = rateLimit(request, "poll")
+  if (limited) return limited
   await connectDb()
   await closeExpiredTransfers()
   const transfer = await Transfer.findOne({ publicId: (await params).id })

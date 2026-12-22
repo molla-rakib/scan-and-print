@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server"
 import { isValidObjectId } from "mongoose"
-import { jsonError } from "@/lib/api"
+import { jsonError, rateLimit } from "@/lib/api"
 import { connectDb } from "@/lib/db"
 import { Order, PrintJob } from "@/lib/models"
 import { deleteFile } from "@/lib/storage"
 
 /** Removes a file from a draft order (the customer tapped ✕ before paying). */
-export async function DELETE(_request: Request, { params }: { params: Promise<{ publicId: string; fileId: string }> }) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ publicId: string; fileId: string }> }) {
+  const limited = rateLimit(request, "fileDelete")
+  if (limited) return limited
   const { publicId, fileId } = await params
   if (!isValidObjectId(fileId)) return jsonError("অনুরোধটি সঠিক নয়")
   await connectDb()

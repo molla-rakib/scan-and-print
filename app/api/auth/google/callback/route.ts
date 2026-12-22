@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
+import { rateLimit } from "@/lib/api"
 import { homePathFor } from "@/lib/auth"
 import { connectDb } from "@/lib/db"
 import { env } from "@/lib/env"
@@ -10,6 +11,7 @@ import { createSession } from "@/lib/session"
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams
   const fail = (reason: string) => NextResponse.redirect(`${env.appUrl}/login?error=${reason}`)
+  if (rateLimit(request, "login")) return fail("google")
 
   let saved: { state?: string; verifier?: string } = {}
   try {
@@ -29,7 +31,7 @@ export async function GET(request: NextRequest) {
     { $set: { lastLoginAt: new Date(), name: profile.name } },
     { upsert: true, returnDocument: "after" }
   )
-  await createSession({ userId: user.id, email: user.email })
+  await createSession({ userId: user.id, email: user.email, version: user.sessionVersion ?? 0 })
 
   const response = NextResponse.redirect(`${env.appUrl}${await homePathFor({ id: user.id, email: user.email })}`)
   response.cookies.delete({ name: OAUTH_COOKIE, path: "/api/auth/google" })

@@ -1,0 +1,30 @@
+# Checks every 15 minutes that https://mudron.org answers and reaches its database (/api/health). A failed
+# run is the alert: GitHub emails whoever last changed this file (turn on Settings → Notifications →
+# Actions → "Send notifications for failed workflows only"). GitHub pauses scheduled workflows after 60
+# days without commits; Actions → Uptime → Enable workflow turns it back on.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    name: mudron.org is up
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Health check (3 tries, 30 s apart)
+        run: |
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 20 -o /dev/null https://mudron.org/api/health; then
+              echo "OK"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::https://mudron.org/api/health failed 3 times. On the VPS: docker ps; docker logs --tail 100 mudron"
+          exit 1

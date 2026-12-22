@@ -1,14 +1,23 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { jsonError } from "@/lib/api"
-import { JOB_KINDS, MAX_FILES_PER_ORDER, UPLOAD_CHUNK_BYTES, UPLOAD_ID_PATTERN, formatNumber } from "@/lib/constants"
+import type { Types } from "mongoose"
+import { declaredLength, jsonError, rateLimit } from "@/lib/api"
+import {
+  JOB_KINDS,
+  MAX_FILES_PER_ORDER,
+  MAX_ORDER_REQUEST_BYTES,
+  MAX_SHOP_DRAFT_BYTES,
+  UPLOAD_CHUNK_BYTES,
+  UPLOAD_ID_PATTERN,
+  formatNumber,
+} from "@/lib/constants"
 import { randomToken } from "@/lib/crypto"
 import { env } from "@/lib/env"
 import { nextToken, photoSheetPrice, shopIsOpen } from "@/lib/jobs"
 import { Order, PrintJob, UploadPart } from "@/lib/models"
 import { InvalidPdfError, preparePrintFile } from "@/lib/pdf"
 import { findShopBySlug } from "@/lib/public-shop"
-import { deleteFile, saveFile } from "@/lib/storage"
+import { deleteFile, saveFile, sweepOrphanFiles } from "@/lib/storage"
 
 const schema = z
   .object({
@@ -28,6 +37,15 @@ const schema = z
 
 const DRAFT_LIFETIME_MS = 2 * 60 * 60 * 1000
 
+/** Bytes of unpaid files the shop holds now (pieces still being sent are capped per IP and expire in 2 hours). */
+async function shopDraftBytes(shopId: Types.ObjectId) {
+  const [row] = await PrintJob.aggregate<{ bytes: number }>([
+    { $match: { shopId, status: "draft" } },
+    { $group: { _id: null, bytes: { $sum: "$fileSize" } } },
+  ])
+  return row?.bytes ?? 0
+}
+
 // Joining pieces and turning a photo into a PDF can take a few seconds on Vercel's small CPUs.
 export const maxDuration = 60
 
@@ -39,7 +57,13 @@ export const maxDuration = 60
 export async function POST(request: Request) {
   const maxBytes = env.maxUploadBytes
   const tooBig = () => jsonError(`ফাইলটি অনেক বড়। সর্বোচ্চ ${formatNumber(Math.round(maxBytes / 1024 / 1024))} MB।`, 413)
-  if (Number(request.headers.get("content-length")) > maxBytes + 64 * 1024) return tooBig()
+  const limited = rateLimit(request, "uploadFile")
+  if (limited) return limited
+  // Bigger files come in pieces (/api/public/uploads), so this request is one small file or a few fields.
+  const length = declaredLength(request, MAX_ORDER_REQUEST_BYTES)
+  if (!length) return request.headers.get("content-length") ? tooBig() : jsonError("ফাইলের আকার জানা যায়নি", 411)
+  const overBudget = rateLimit(request, "uploadBytes", length)
+  if (overBudget) return overBudget
 
   const form = await request.formData().catch(() => null)
   const body = schema.safeParse({
@@ -57,6 +81,7 @@ export async function POST(request: Request) {
   const shop = await findShopBySlug(slug)
   if (!shop || !shopIsOpen(shop)) return jsonError("এই দোকান এখন অর্ডার নিচ্ছে না", 404)
   if (kind === "photo-sheet" && photoSheetPrice(shop) === null) return jsonError("এই দোকানে পাসপোর্ট ছবি প্রিন্ট চালু নেই")
+  sweepOrphanFiles().catch((error) => console.error("File sweep failed", error))
 
   let bytes: Buffer
   let originalName: string
@@ -85,6 +110,15 @@ export async function POST(request: Request) {
   if (body.data.order && !order) return jsonError("অর্ডারটির মেয়াদ শেষ হয়ে গেছে। পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।", 410)
   if (order && (await PrintJob.countDocuments({ orderId: order._id })) >= MAX_FILES_PER_ORDER) {
     return jsonError(`একটি অর্ডারে সর্বোচ্চ ${formatNumber(MAX_FILES_PER_ORDER)}টি ফাইল দেওয়া যাবে।`)
+  }
+  if (!order) {
+    const tooMany = rateLimit(request, "newOrder")
+    if (tooMany) return tooMany
+  }
+  // A flood of unpaid files would fill the disk; real customers never get near this.
+  if ((await shopDraftBytes(shop._id)) + bytes.length > MAX_SHOP_DRAFT_BYTES) {
+    console.warn("Shop draft storage full", shop.slug)
+    return jsonError("এই দোকানে এখন অনেক ফাইল জমা আছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।", 503)
   }
 
   let prepared: Awaited<ReturnType<typeof preparePrintFile>>

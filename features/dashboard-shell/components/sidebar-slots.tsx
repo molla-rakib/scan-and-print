@@ -1,3 +1,4 @@
+import { countPendingManualPayments } from "@/features/admin/queries"
 import { getUserAndShop } from "@/lib/auth"
 import { AdminNavItem } from "./app-sidebar"
 import { UserMenu } from "./user-menu"
@@ -5,7 +6,8 @@ import { UserMenu } from "./user-menu"
 // Sidebar slots must not redirect: an admin without a shop can still open the admin panel.
 export async function SidebarAdminItem() {
   const { user } = await getUserAndShop()
-  return user.isAdmin ? <AdminNavItem /> : null
+  if (!user.isAdmin) return null
+  return <AdminNavItem pending={await countPendingManualPayments()} />
 }
 
 export async function SidebarUser() {

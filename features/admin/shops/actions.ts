@@ -6,7 +6,7 @@ import { z } from "zod"
 import { fail, type ActionResult } from "@/lib/action-result"
 import { requireAdmin } from "@/lib/auth"
 import { extendShop } from "@/lib/billing"
-import { Agent, Device, Order, PrintJob, ReferralCredit, Shop, SubscriptionPayment, UploadPart } from "@/lib/models"
+import { Agent, Device, Order, PrintJob, ReferralCredit, Shop, SubscriptionPayment, Transfer, UploadPart } from "@/lib/models"
 import { referralBalance, rewardReferrer } from "@/lib/referral"
 import { deleteFile } from "@/lib/storage"
 
@@ -79,6 +79,11 @@ export async function deleteShop(shopId: string, confirm: string): Promise<Actio
 
   const files = await PrintJob.find({ shopId: shop._id, fileDeleted: { $ne: true } }).select("fileKey").lean()
   for (const job of files) await deleteFile(job.fileKey)
+  // Counter transfers: scans and customers' files still on the server.
+  for (const transfer of await Transfer.find({ shopId: shop._id }).select("files").lean()) {
+    for (const file of transfer.files) if (!file.deleted) await deleteFile(file.fileKey)
+  }
+  await Transfer.deleteMany({ shopId: shop._id })
   await PrintJob.deleteMany({ shopId: shop._id })
   await Order.deleteMany({ shopId: shop._id })
   await UploadPart.deleteMany({ shopId: shop._id })

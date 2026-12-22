@@ -17,9 +17,19 @@ export type PaymentMethod = "bkash" | "cash"
 
 export const ACTIVE_JOB_STATUSES: JobStatus[] = ["queued", "printing"]
 
-/** A placed file that hasn't started printing within this time is cancelled and its file deleted. */
+/**
+ * A placed file not printed within this time of being queued (waiting, or failed and never printed again)
+ * is cancelled and its file deleted.
+ */
 export const QUEUE_EXPIRY_HOURS = 24
 export const QUEUE_EXPIRY_MS = QUEUE_EXPIRY_HOURS * 60 * 60 * 1000
+
+/**
+ * A job still "printing" this long after an agent took it never got a result (the PC crashed, lost power
+ * or was removed): it is marked failed, so the owner can print it again or mark it done. The agent itself
+ * gives up after 10 minutes of downloading, 10 of printing and 10 of reporting.
+ */
+export const PRINTING_TIMEOUT_MS = 60 * 60 * 1000
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   draft: "খসড়া",
@@ -52,6 +62,15 @@ export const MAX_COPIES = 50
  * The pieces are joined on the server (see /api/public/uploads).
  */
 export const UPLOAD_CHUNK_BYTES = 3.5 * 1024 * 1024
+
+/**
+ * Largest request body `POST /api/public/orders` takes: one piece-sized file plus the form around it. The
+ * browser sends bigger files in pieces, so the server never holds more than this per upload request.
+ */
+export const MAX_ORDER_REQUEST_BYTES = UPLOAD_CHUNK_BYTES + 512 * 1024
+
+/** Unpaid files one shop may hold at once (drafts and pieces of uploads); more means someone is flooding it. */
+export const MAX_SHOP_DRAFT_BYTES = 1.5 * 1024 * 1024 * 1024
 
 /** Random id the browser picks for a piece-by-piece upload. */
 export const UPLOAD_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/
@@ -165,6 +184,45 @@ export function printerDuplexes(printer: PrinterCaps, size: PaperSize) {
  * or use another paper size only go to newer agents.
  */
 export const MIN_AGENT_VERSION_FOR_OPTIONS = "1.1.0"
+
+/** A printer as routing sees it: what it reported, plus the version of the agent on its PC. */
+export type RoutablePrinter = PrinterCaps & { agentVersion: string }
+
+/** What a job asks of a printer. */
+export type JobNeeds = {
+  colorMode?: string | null
+  duplex?: boolean | null
+  paperSize?: string | null
+  pages?: number[] | null
+  kind?: string | null
+  perSheet?: number | null
+}
+
+/** Whether a printer can print a job exactly as ordered. */
+export function deviceCanPrint(device: RoutablePrinter, job: JobNeeds) {
+  if (job.colorMode === "color" && !device.color) return false
+  const size = (job.paperSize ?? "A4") as PaperSize
+  if (!printerHasPaper(device, size)) return false
+  if (job.duplex && !printerDuplexes(device, size)) return false
+  // Pages laid out several per sheet are baked into the file the server sends, so they need no page options.
+  const pickedPages = (job.pages?.length ?? 0) > 0 && (job.perSheet ?? 1) <= 1
+  const needsOptions = Boolean(job.duplex) || size !== "A4" || pickedPages
+  return !needsOptions || versionAtLeast(device.agentVersion, MIN_AGENT_VERSION_FOR_OPTIONS)
+}
+
+/**
+ * One status for a whole order: payment states come from the order, printing states from its files
+ * (the least finished file wins, so "printing" shows until every file is done).
+ */
+export function orderStatus(order: { status?: string | null }, jobs: { status?: string | null }[]): JobStatus {
+  if (order.status !== "placed") return (order.status ?? "draft") as JobStatus
+  const live = jobs.map((job) => job.status as JobStatus).filter((status) => status !== "cancelled")
+  if (live.length === 0) return "cancelled"
+  for (const status of ["printing", "queued", "awaiting_approval", "failed"] as const) {
+    if (live.includes(status)) return status
+  }
+  return "completed"
+}
 
 /** Compares "1.2.3"-style versions (a suffix like "-dev" is ignored). */
 export function versionAtLeast(version: string | null | undefined, minimum: string) {
@@ -340,4 +398,25 @@ export function formatWhatsApp(number: string) {
 export function whatsAppHref(number: string, message = "") {
   const text = message.trim() ? `?text=${encodeURIComponent(message.trim())}` : ""
   return `https://wa.me/880${number.slice(1)}${text}`
+}
+
+/* ------------------------------- Announcement ------------------------------- */
+
+// A banner the admin shows to every shop owner at the top of the dashboard (Admin → সাধারণ). Owners can
+// close it, and it comes back the next day (Dhaka time) until it is switched off or its end date passes.
+
+export const ANNOUNCEMENT_TONES = ["info", "success", "warning", "urgent"] as const
+export type AnnouncementTone = (typeof ANNOUNCEMENT_TONES)[number]
+export const ANNOUNCEMENT_TONE_LABELS: Record<AnnouncementTone, string> = {
+  info: "তথ্য",
+  success: "সুখবর",
+  warning: "সতর্কতা",
+  urgent: "জরুরি",
+}
+export const ANNOUNCEMENT_TITLE_MAX = 80
+export const ANNOUNCEMENT_MESSAGE_MAX = 400
+
+/** Today's date in Dhaka as "YYYY-MM-DD". */
+export function dhakaDay(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(date)
 }

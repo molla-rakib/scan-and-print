@@ -1,7 +1,7 @@
 import { isValidObjectId } from "mongoose"
 import { authenticateAgent, jsonError } from "@/lib/api"
 import { PrintJob } from "@/lib/models"
-import { pagesPerSheetPdf } from "@/lib/pdf"
+import { InvalidPdfError, pagesPerSheetPdf } from "@/lib/pdf"
 import { openFile, readFile } from "@/lib/storage"
 
 /**
@@ -19,7 +19,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const headers = { "Content-Type": "application/pdf", "Cache-Control": "no-store" }
   if ((job.perSheet ?? 1) > 1) {
-    const pdf = await pagesPerSheetPdf(await readFile(job.fileKey), job.pages, job.perSheet)
+    let pdf: Buffer
+    try {
+      pdf = await pagesPerSheetPdf(await readFile(job.fileKey), job.pages, job.perSheet)
+    } catch (error) {
+      // The agent then reports the job failed, and the owner can print it one page to a side.
+      if (error instanceof InvalidPdfError) return jsonError(error.message, 422)
+      throw error
+    }
     return new Response(new Uint8Array(pdf), { headers: { ...headers, "Content-Length": String(pdf.length) } })
   }
   return new Response(await openFile(job.fileKey), { headers: { ...headers, "Content-Length": String(job.fileSize) } })

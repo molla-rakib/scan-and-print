@@ -48,13 +48,24 @@ export async function createShop(input: z.input<typeof newShopSchema>): Promise<
   const referrer = referralCode ? await findReferrer(referralCode) : null
   if (referrer && !referrer.ok) return referrer
 
-  const shop = await Shop.create({
-    ...profile,
-    ownerId: user.id,
-    deviceLimit: devices,
-    paidUntil: new Date(Date.now() + env.trialDays * 24 * 60 * 60 * 1000),
-    ...(referrer ? { referral: { shopId: referrer.shopId, reward: referrer.reward } } : {}),
-  })
+  let shop
+  try {
+    shop = await Shop.create({
+      ...profile,
+      ownerId: user.id,
+      deviceLimit: devices,
+      paidUntil: new Date(Date.now() + env.trialDays * 24 * 60 * 60 * 1000),
+      ...(referrer ? { referral: { shopId: referrer.shopId, reward: referrer.reward } } : {}),
+    })
+  } catch (error) {
+    // The slug is unique: a second click while the first was saving lands here, after the shop was made.
+    if ((error as { code?: number }).code !== 11000) throw error
+    if (await Shop.exists({ ownerId: user.id })) {
+      refresh()
+      return { ok: true }
+    }
+    return fail("এই লিংকটি আগেই নেওয়া হয়েছে।")
+  }
   if (referrer) {
     // The shop exists now, so a failure here must not send the owner back to the form.
     await giveWelcomeBonus(shop._id, referrer.shopId, referrer.welcome).catch((error) =>

@@ -6,14 +6,15 @@ import { SESSION_COOKIE } from "@/lib/session-cookie"
 
 const SESSION_DAYS = 30
 
-type SessionPayload = { userId: string; email: string }
+/** `version` is the user's sessionVersion when the session was issued (lib/auth.ts checks it). */
+type SessionPayload = { userId: string; email: string; version: number }
 
 function secret() {
   return new TextEncoder().encode(env.sessionSecret)
 }
 
 export async function createSession(payload: SessionPayload) {
-  const token = await new SignJWT({ email: payload.email })
+  const token = await new SignJWT({ email: payload.email, ver: payload.version })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.userId)
     .setIssuedAt()
@@ -35,7 +36,8 @@ export async function getSession(): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] })
     if (!payload.sub || typeof payload.email !== "string") return null
-    return { userId: payload.sub, email: payload.email }
+    // Sessions from before versions existed count as version 0.
+    return { userId: payload.sub, email: payload.email, version: typeof payload.ver === "number" ? payload.ver : 0 }
   } catch {
     return null
   }

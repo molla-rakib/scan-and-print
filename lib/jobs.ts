@@ -4,20 +4,19 @@ import {
   ACTIVE_JOB_STATUSES,
   AGENT_ONLINE_WINDOW_MS,
   EXTRA_PAPER_SIZES,
-  MIN_AGENT_VERSION_FOR_OPTIONS,
+  PRINTING_TIMEOUT_MS,
   QUEUE_EXPIRY_HOURS,
   QUEUE_EXPIRY_MS,
+  deviceCanPrint,
   formatNumber,
-  printerDuplexes,
-  printerHasPaper,
-  versionAtLeast,
+  type JobNeeds,
   type JobStatus,
   type PaperPrices,
   type PaperSize,
   GRACE_DAYS,
   RENEW_NOTICE_DAYS,
 } from "@/lib/constants"
-import { Agent, Device, Order, PrintJob, Shop, type DeviceDoc, type OrderDoc, type PrintJobDoc, type ShopDoc } from "@/lib/models"
+import { Agent, Device, Order, PrintJob, Shop, type DeviceDoc, type PrintJobDoc, type ShopDoc } from "@/lib/models"
 import { deleteFile } from "@/lib/storage"
 
 type Id = Types.ObjectId | string
@@ -137,20 +136,6 @@ export async function availableDevices(shopId: Id) {
   return devices.map((device) => Object.assign(device, { agentVersion: version.get(String(device.agentId)) ?? "" }))
 }
 
-type JobNeeds = Pick<PrintJobDoc, "colorMode" | "duplex" | "paperSize" | "pages"> & { kind?: string | null; perSheet?: number | null }
-
-/** Whether a device can print a job exactly as ordered. */
-export function deviceCanPrint(device: DeviceDoc & { agentVersion: string }, job: JobNeeds) {
-  if (job.colorMode === "color" && !device.color) return false
-  const size = (job.paperSize ?? "A4") as PaperSize
-  if (!printerHasPaper(device, size)) return false
-  if (job.duplex && !printerDuplexes(device, size)) return false
-  // Pages laid out several per sheet are baked into the file the server sends, so they need no page options.
-  const pickedPages = (job.pages?.length ?? 0) > 0 && (job.perSheet ?? 1) <= 1
-  const needsOptions = job.duplex || size !== "A4" || pickedPages
-  return !needsOptions || versionAtLeast(device.agentVersion, MIN_AGENT_VERSION_FOR_OPTIONS)
-}
-
 export async function nextToken(shopId: Id) {
   const shop = await Shop.findByIdAndUpdate(shopId, { $inc: { tokenSeq: 1 } }, { returnDocument: "after" })
   if (!shop) throw new Error("Shop not found")
@@ -238,13 +223,26 @@ export async function discardJobFile(job: PrintJobDoc) {
   await PrintJob.updateOne({ _id: job._id }, { $set: { fileDeleted: true } })
 }
 
-/** Cancels files that waited longer than QUEUE_EXPIRY_HOURS without printing and deletes their PDFs. */
+/**
+ * Housekeeping of print jobs, for one shop or order or (without a scope) every shop:
+ * - a job still "printing" PRINTING_TIMEOUT_MS after its agent took it never got a result (the PC crashed or
+ *   was removed), so it becomes "failed" and the owner can print it again or mark it done;
+ * - a file not printed within QUEUE_EXPIRY_HOURS of being queued (still waiting, or failed and never printed
+ *   again) is cancelled and its PDF deleted, so a PC switched on days later doesn't print stale orders and
+ *   customers' documents don't stay on the server.
+ */
 export async function expireStaleJobs(scope: { shopId?: Id; orderId?: Id } = {}) {
-  const cutoff = new Date(Date.now() - QUEUE_EXPIRY_MS)
+  const now = Date.now()
+  await PrintJob.updateMany(
+    { ...scope, status: "printing", startedAt: { $lt: new Date(now - PRINTING_TIMEOUT_MS) } },
+    { $set: { status: "failed", error: "প্রিন্টারের কম্পিউটার থেকে ফলাফল আসেনি। কাগজ বের হয়েছে কিনা দেখে আবার প্রিন্ট বা সম্পন্ন করুন।" } }
+  )
+
+  const cutoff = new Date(now - QUEUE_EXPIRY_MS)
   const stale = await PrintJob.find({
     ...scope,
     $or: [
-      { status: "queued", queuedAt: { $lt: cutoff } },
+      { status: { $in: ["queued", "failed"] }, queuedAt: { $lt: cutoff } },
       // Old cash jobs from before approval was removed never got a queuedAt.
       { status: "awaiting_approval", createdAt: { $lt: cutoff } },
     ],
@@ -276,25 +274,26 @@ export async function expireStaleJobsThrottled() {
   await expireStaleJobs()
 }
 
+// When each shop's queue was last tidied (on globalThis so every route bundle shares it).
+const maintained = ((globalThis as unknown as { __mudronQueueMaintenance?: Map<string, number> }).__mudronQueueMaintenance ??= new Map())
+
+/**
+ * Expires stale jobs and re-routes stuck ones for a shop, at most every 15 seconds. Agents poll every 3 s;
+ * doing this on every poll made each poll several database queries per job.
+ */
+export async function maintainShopQueue(shopId: Id) {
+  const key = String(shopId)
+  const now = Date.now()
+  if (now - (maintained.get(key) ?? 0) < 15_000) return
+  maintained.set(key, now)
+  await expireStaleJobs({ shopId })
+  await rebalanceQueue(shopId)
+}
+
 /** The newest cash order, so dashboard pages can chime when another one comes in. */
 export async function latestCashOrder(shopId: Id) {
   const order = await Order.findOne({ shopId, paymentMethod: "cash", status: "placed" })
     .sort({ placedAt: -1 })
     .select("token amount customer")
   return order ? { token: order.token, amount: order.amount, name: order.customer?.name || order.customer?.phone || "" } : null
-}
-
-/**
- * One status for a whole order: payment states come from the order, printing states from its files
- * (the least finished file wins, so "printing" shows until every file is done).
- */
-export function orderStatus(order: Pick<OrderDoc, "status">, jobs: Pick<PrintJobDoc, "status">[]): JobStatus {
-  if (order.status !== "placed") return order.status as JobStatus
-  const statuses = jobs.map((job) => job.status as JobStatus)
-  const live = statuses.filter((status) => status !== "cancelled")
-  if (live.length === 0) return "cancelled"
-  for (const status of ["printing", "queued", "awaiting_approval", "failed"] as const) {
-    if (live.includes(status)) return status
-  }
-  return "completed"
 }

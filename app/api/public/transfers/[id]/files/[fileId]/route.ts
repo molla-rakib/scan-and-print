@@ -1,4 +1,4 @@
-import { jsonError } from "@/lib/api"
+import { jsonError, rateLimit } from "@/lib/api"
 import { connectDb } from "@/lib/db"
 import { Transfer } from "@/lib/models"
 import { openFile } from "@/lib/storage"
@@ -9,6 +9,8 @@ import { fileHeaders, transferOpen } from "@/lib/transfers"
  * shows it in the browser instead of saving it, for previews.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string; fileId: string }> }) {
+  const limited = rateLimit(request, "poll")
+  if (limited) return limited
   const { id, fileId } = await params
   await connectDb()
   const transfer = await Transfer.findOne({ publicId: id })

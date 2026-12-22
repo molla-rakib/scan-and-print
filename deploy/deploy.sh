@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Deploys the latest `main` on the VPS: pull, build, restart, wait until healthy, clean up.
+# Deploys the latest `main` on the VPS: pull, build, restart, wait until healthy (or go back to the
+# previous version if the new one is not), clean up.
 # Run by the "Deploy" button on GitHub (.github/workflows/deploy.yml) or by hand:
 #   bash /var/www/mudron/deploy/deploy.sh
 #
@@ -19,15 +20,34 @@ main() {
   git pull --ff-only
   echo "Deploying $(git log -1 --format='%h %s')"
 
+  # Keep the image that is running now, to go back to it if the new version fails its health check.
+  # One extra image stays on disk: the next deploy moves this tag and prunes the image it leaves.
+  local rollback=""
+  if docker image inspect mudron-app:latest >/dev/null 2>&1; then
+    docker tag mudron-app:latest mudron-app:previous
+    rollback=yes
+  fi
+
   # The old container keeps serving during the build; a failed build changes nothing.
   "${compose[@]}" build
 
   if ! "${compose[@]}" up -d --wait --wait-timeout 180; then
-    echo "The new version did not become healthy. On the server, run: docker logs --tail 100 mudron"
+    # The failed version's log stays on the server: this output is public.
+    (umask 077; docker logs --tail 300 mudron > /root/mudron-failed-deploy.log 2>&1 || true)
+    echo "The new version did not become healthy. Its log: /root/mudron-failed-deploy.log on the server."
+    if [ -n "$rollback" ]; then
+      echo "Going back to the previous version."
+      docker tag mudron-app:previous mudron-app:latest
+      if "${compose[@]}" up -d --no-build --force-recreate --wait --wait-timeout 180; then
+        echo "The previous version is running again."
+      else
+        echo "The previous version did not come back either. On the server, run: docker ps -a; docker logs --tail 100 mudron"
+      fi
+    fi
     exit 1
   fi
 
-  # The previous image and build cache otherwise grow by about 1 GB per deploy.
+  # Without this, old images and the build cache grow by about 1 GB per deploy.
   docker image prune -f
   docker builder prune -f
   echo "Deployed $(git log -1 --format='%h %s')"

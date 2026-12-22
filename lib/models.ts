@@ -1,6 +1,7 @@
 import "server-only"
 import mongoose, { Schema, type HydratedDocument, type InferSchemaType, type Model } from "mongoose"
 import {
+  ANNOUNCEMENT_TONES,
   DEFAULT_SUPPORT_MESSAGE,
   DEFAULT_SUPPORT_WHATSAPP,
   JOB_KINDS,
@@ -9,6 +10,7 @@ import {
   SUBSCRIPTION_METHODS,
   SUBSCRIPTION_STATUSES,
 } from "@/lib/constants"
+import { ERROR_LOG_DAYS } from "@/lib/error-log"
 
 const { ObjectId } = Schema.Types
 
@@ -27,6 +29,8 @@ const userSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     name: { type: String, trim: true },
     lastLoginAt: { type: Date },
+    // Sessions carry the version they were issued with; raising it signs the user out everywhere.
+    sessionVersion: { type: Number, default: 0 },
   },
   { timestamps: true }
 )
@@ -232,6 +236,11 @@ const orderSchema = new Schema(
     placedAt: { type: Date },
     // Set only until the order is placed; MongoDB removes abandoned drafts automatically.
     draftExpiresAt: { type: Date, index: { expires: 0 } },
+    // Held while checkout or the bKash callback works on the order (lib/order-lock.ts).
+    lock: {
+      id: { type: String },
+      until: { type: Date },
+    },
   },
   { timestamps: true }
 )
@@ -449,6 +458,27 @@ const siteSettingsSchema = new Schema(
       default: () => ({}),
       required: true,
     },
+    // The banner every shop owner sees at the top of the dashboard. `version` changes whenever the content
+    // changes or it is switched on again, so a new announcement shows even to owners who closed one today.
+    announcement: {
+      type: new Schema(
+        {
+          enabled: { type: Boolean, default: false },
+          tone: { type: String, enum: ANNOUNCEMENT_TONES, default: "info" },
+          title: { type: String, default: "" },
+          message: { type: String, default: "" },
+          // Optional button: a dashboard path ("/dashboard/billing") or an https:// link.
+          linkUrl: { type: String, default: "" },
+          linkLabel: { type: String, default: "" },
+          // Hidden after this moment (the end of the chosen day in Dhaka); none = until switched off.
+          endsAt: { type: Date },
+          version: { type: Date },
+        },
+        { _id: false }
+      ),
+      default: () => ({}),
+      required: true,
+    },
   },
   { timestamps: true }
 )
@@ -508,3 +538,27 @@ const uploadPartSchema = new Schema({
 uploadPartSchema.index({ uploadId: 1, index: 1 }, { unique: true })
 
 export const UploadPart = defineModel("UploadPart", uploadPartSchema)
+
+/* ------------------------------- Server errors ------------------------------ */
+
+// Unexpected server errors, kept for Admin → এরর (lib/server-errors.ts, called from instrumentation.ts):
+// one record per error in one place, counting its repeats. MongoDB removes it ERROR_LOG_DAYS after it
+// last happened. No request bodies, headers or query strings are kept.
+const serverErrorSchema = new Schema({
+  fingerprint: { type: String, required: true, unique: true },
+  // Where Next.js caught it: render, route, action or proxy.
+  kind: { type: String, default: "" },
+  // The route file, e.g. /api/public/orders/[publicId]/checkout, and the last path that hit it.
+  route: { type: String, default: "" },
+  path: { type: String, default: "" },
+  method: { type: String, default: "" },
+  message: { type: String, default: "" },
+  stack: { type: String, default: "" },
+  digest: { type: String, default: "" },
+  // No default: the first write's `$inc` creates it.
+  count: { type: Number },
+  firstAt: { type: Date, required: true },
+  lastAt: { type: Date, required: true, index: { expires: ERROR_LOG_DAYS * 24 * 60 * 60 } },
+})
+
+export const ServerError = defineModel("ServerError", serverErrorSchema)

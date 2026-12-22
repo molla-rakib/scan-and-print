@@ -1,7 +1,8 @@
 import "server-only"
 import { PDFDocument, degrees, type PDFEmbeddedPage } from "pdf-lib"
+import { InvalidPdfError, LAYOUT_DECODE_BUDGET, UPLOAD_DECODE_BUDGET, checkPng, withDecodeBudget, withFileSlot } from "./file-limits"
 
-export class InvalidPdfError extends Error {}
+export { InvalidPdfError }
 
 // A4 in PDF points, and the margin around a photo.
 const A4 = { width: 595.28, height: 841.89 }
@@ -11,7 +12,7 @@ const IMAGE_MARGIN = 28
  * Page count and whether the PDF is encrypted (password-protected PDFs still print, but we can't change them).
  * Throws InvalidPdfError if the file is not a readable PDF.
  */
-export async function readPdf(bytes: Buffer): Promise<{ pageCount: number; encrypted: boolean }> {
+async function readPdf(bytes: Buffer): Promise<{ pageCount: number; encrypted: boolean }> {
   try {
     const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
     const pageCount = doc.getPageCount()
@@ -48,7 +49,11 @@ async function imageToPdf(bytes: Buffer, kind: "jpg" | "png") {
  * Lays `pages` (1-based; empty = every page) of a PDF out 2 or 4 to a side of A4: two side by side on a
  * landscape page, or a 2 × 2 grid on a portrait page, each shrunk to fit its half or quarter.
  */
-export async function pagesPerSheetPdf(bytes: Uint8Array, pages: number[], perSheet: number) {
+export function pagesPerSheetPdf(bytes: Uint8Array, pages: number[], perSheet: number) {
+  return withFileSlot(() => withDecodeBudget(LAYOUT_DECODE_BUDGET, () => layOutPages(bytes, pages, perSheet)))
+}
+
+async function layOutPages(bytes: Uint8Array, pages: number[], perSheet: number) {
   const source = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
   const numbers = pages.length ? pages : source.getPageIndices().map((i) => i + 1)
   const doc = await PDFDocument.create()
@@ -108,17 +113,20 @@ function drawTurned(
 
 /**
  * Validates an uploaded PDF or photo (JPG/PNG) and returns a printable PDF. Photos become one A4 page.
- * Throws InvalidPdfError with a Bangla message for anything else.
+ * Throws InvalidPdfError with a Bangla message for anything else, or for a file built to exhaust the server
+ * (see lib/file-limits.ts).
  */
 export async function preparePrintFile(bytes: Buffer, fileName: string) {
   const kind = detectKind(bytes)
   if (!kind) throw new InvalidPdfError("শুধু PDF, JPG বা PNG ফাইল দেওয়া যাবে।")
-  if (kind === "pdf") return { pdf: bytes, ...(await readPdf(bytes)), kind, fileName }
-
-  try {
-    const pdf = await imageToPdf(bytes, kind)
-    return { pdf, pageCount: 1, encrypted: false, kind, fileName }
-  } catch {
-    throw new InvalidPdfError("ছবিটি পড়া যাচ্ছে না। অন্য একটি ছবি দিন।")
-  }
+  if (kind === "png") checkPng(bytes)
+  return withFileSlot(async () => {
+    if (kind === "pdf") return { pdf: bytes, ...(await withDecodeBudget(UPLOAD_DECODE_BUDGET, () => readPdf(bytes))), kind, fileName }
+    try {
+      const pdf = await imageToPdf(bytes, kind)
+      return { pdf, pageCount: 1, encrypted: false, kind, fileName }
+    } catch {
+      throw new InvalidPdfError("ছবিটি পড়া যাচ্ছে না। অন্য একটি ছবি দিন।")
+    }
+  })
 }

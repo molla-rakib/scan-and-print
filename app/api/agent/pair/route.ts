@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { jsonError, parseBody } from "@/lib/api"
+import { jsonError, parseBody, rateLimit } from "@/lib/api"
 import { randomToken, sha256 } from "@/lib/crypto"
 import { connectDb } from "@/lib/db"
 import { Agent, Shop } from "@/lib/models"
@@ -13,6 +13,8 @@ const schema = z.object({
 
 /** Exchanges a one-time pairing code (shown in the shop dashboard) for a permanent agent token. */
 export async function POST(request: Request) {
+  const limited = rateLimit(request, "pair")
+  if (limited) return limited
   const body = await parseBody(request, schema)
   if (!body) return jsonError("অনুরোধটি সঠিক নয়")
 

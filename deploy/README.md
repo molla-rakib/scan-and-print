@@ -27,11 +27,22 @@ Each app has its own MongoDB user that can only use its own database
 
 Push to `main`, then on GitHub: **Actions → Deploy → Run workflow** (branch `main`). Nothing deploys on
 push. The button connects to the VPS and runs `deploy/deploy.sh`, which pulls `main`, builds, restarts the
-app, waits until it is healthy and deletes the previous image and build cache.
+app, waits until it is healthy and deletes old images and the build cache. It keeps the image that was
+running before as `mudron-app:previous`.
 
 The build takes about 2 minutes; the old container keeps serving until the new one starts, and a failed
-build changes nothing. If the new version starts but is not healthy, the run turns red and the site needs a
-fix: look at `docker logs --tail 100 mudron`, or `git revert` the commit, push and deploy again.
+build changes nothing. If the new version starts but is not healthy within 3 minutes, `deploy.sh` saves its
+log to `/root/mudron-failed-deploy.log` and starts the previous version again; the run still turns red.
+Fix the cause (or `git revert` the commit), push and deploy again.
+
+A version that is healthy but has a bug can be swapped back by hand the same way:
+
+```bash
+cd /var/www/mudron && docker tag mudron-app:previous mudron-app:latest
+docker compose -f docker-compose.prod.yml up -d --no-build --force-recreate
+```
+
+The next deploy builds `main` again, so revert the bad commit before deploying.
 
 The same thing by hand:
 
@@ -71,16 +82,53 @@ cd /var/www/infra && docker compose logs -f caddy
 # After editing the Caddyfile
 cd /var/www/infra && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 
-# Mongo shell / backup of the Mudron database
+# Mongo shell
 cd /var/www/infra && . ./.env
 docker compose exec mongo mongosh -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin
-docker compose exec -T mongo mongodump -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin \
-  --db mudron --archive --gzip > /root/backups/mudron-$(date +%F).archive.gz
 
-# Restore (replaces the collections in the archive)
-docker compose exec -T mongo mongorestore -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin \
-  --archive --gzip --drop < /root/backups/mudron-YYYY-MM-DD.archive.gz
+# Is the app healthy? (200 = app up and MongoDB answering)
+curl -s https://mudron.org/api/health
 ```
+
+Container logs are capped at 5 × 10 MB (`logging` in `docker-compose.prod.yml`), so `docker logs` only
+goes back so far.
+
+## Backups
+
+`deploy/backup.sh` dumps the `mudron` database every night to `/root/backups/mudron`, keeps 14 days and
+leaves out customers' files (`printFiles.*`) and upload pieces, which are deleted after printing anyway.
+Install it once:
+
+```bash
+(crontab -l 2>/dev/null; echo "30 3 * * * bash /var/www/mudron/deploy/backup.sh >> /var/log/mudron-backup.log 2>&1") | crontab -
+bash /var/www/mudron/deploy/backup.sh      # run once now; it prints "ok <file> (<size> bytes)"
+tail /var/log/mudron-backup.log            # later: one line per night, FAILED if a dump came out empty
+```
+
+The backups are on the same VPS, so they don't survive losing it: copy them elsewhere now and then
+(e.g. `scp root@161.97.151.186:/root/backups/mudron/*.gz .` from your own PC, or rclone to a cloud drive).
+
+Restore (replaces the collections in the archive; customer files are not in it):
+
+```bash
+cd /var/www/infra && . ./.env
+docker compose exec -T mongo mongorestore -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin \
+  --archive --gzip --drop < /root/backups/mudron/mudron-YYYY-MM-DD-HHMM.archive.gz
+```
+
+To check a backup without touching the live data, add `--dryRun`, or restore it under another name with
+`--nsFrom='mudron.*' --nsTo='mudron_check.*'` and drop `mudron_check` afterwards.
+
+## Alerts
+
+`.github/workflows/uptime.yml` calls `https://mudron.org/api/health` every 15 minutes; when it fails 3
+times in a row the run turns red and GitHub emails whoever last changed that file (GitHub → Settings →
+Notifications → Actions: failed workflows only). GitHub pauses scheduled workflows after 60 days without
+commits: Actions → Uptime → Enable workflow turns it back on.
+
+App errors (a page, API route or action that throws) are kept for 14 days in **Admin → এরর** on the site,
+with the number of different errors in the last 24 hours on the tab; look there after each deploy. The
+container log (`docker logs mudron`) has them too, but only until the next deploy replaces the container.
 
 ## Adding another site
 

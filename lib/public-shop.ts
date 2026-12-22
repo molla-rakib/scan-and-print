@@ -1,12 +1,11 @@
 import "server-only"
-import { formatPageSelection, printerDuplexes, printerHasPaper, type ColorMode, type JobKind, type JobStatus, type PaperSize } from "@/lib/constants"
+import { formatPageSelection, orderStatus, printerDuplexes, printerHasPaper, type ColorMode, type JobKind, type JobStatus, type PaperSize } from "@/lib/constants"
 import { connectDb } from "@/lib/db"
 import {
   availableDevices,
   cashFields,
   colorDuplexAllowed,
   expireStaleJobs,
-  orderStatus,
   paperOptions,
   paymentOptions,
   photoSheetPrice,

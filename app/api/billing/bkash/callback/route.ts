@@ -36,8 +36,13 @@ export async function GET(request: NextRequest) {
     await markUnpaid(payment._id, "failed", error instanceof Error ? error.message : undefined)
     return back("failed")
   }
-  if (!result.completed || (result.amount !== undefined && result.amount + 0.001 < payment.amount)) {
+  if (!result.completed) {
     await markUnpaid(payment._id, "failed", "বিকাশ পেমেন্ট সম্পন্ন হয়নি")
+    return back("failed")
+  }
+  // Paid, but not the full amount (or bKash didn't say how much): leave it pending for the admin to check.
+  if (result.amount === undefined || result.amount + 0.001 < payment.amount) {
+    console.error("Subscription bKash amount does not match", payment.id, result.amount, payment.amount, result.trxId)
     return back("failed")
   }
   try {

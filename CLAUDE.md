@@ -25,9 +25,11 @@ npm run build                 # production build — also catches Cache Componen
 npm run lint                  # eslint
 npx tsc --noEmit              # typecheck
 npm run dev:agent -- <CODE>   # fake shop PC (scripts/dev-agent.mjs); pair with a code from Dashboard → Devices
+npm test                      # unit tests (tests/*.test.ts, Node's test runner on the TypeScript itself)
+npm run test:e2e              # end-to-end smoke test (scripts/smoke-test.mjs) against a running server
 ```
 
-There is no test suite. Verify changes with `tsc`, `eslint`, `next build`, and by exercising the flow end-to-end with the dev agent.
+Verify changes with `tsc`, `eslint`, `npm test`, `next build`, and end to end. Unit tests only cover pure modules (no database, no `@/` imports): put logic that can be tested without MongoDB in one (`lib/constants.ts`, `lib/rate-limit.ts`, `lib/file-limits.ts`, `lib/error-log.ts`) and add a test. `npm run test:e2e` (42 checks: pairing, uploads, hostile files, checkout races, routing, printing, expiry, transfers, forged payments, headers, rate limits, sessions, and last that the server logged no error during the run) seeds its own shop and needs `MONGODB_URI` set to a **local** database for both the server and the test; it refuses any other. `.env` points at a remote database, so never run it, or a dev server for it, without that override. The rate-limit check uses up this machine's pairing quota until the server restarts. CI (`.github/workflows/ci.yml`) runs `next typegen`, `tsc`, lint and the unit tests, and in a second job builds the app, starts it like the Docker image does next to a throwaway MongoDB 8.0 and runs the end-to-end test against it.
 
 ## Next.js 16 with Cache Components (read AGENTS.md)
 
@@ -65,9 +67,10 @@ Next.js (pages + route handlers + server actions) ◄──HTTPS polling── P
   - Shop `photo` (`enabled`, `sheetPrice`) turns on passport photo sheets, priced per A4 sheet in color (`photoSheetPrice()`); Device `photo` marks a photo printer, preferred for photo sheets and avoided for other jobs (`pickDevice`).
   - **Transfer** is a 30-minute counter session between the agent and a phone (`lib/transfers.ts`): `scan` sends the PC's scans to the phone, `receive` brings the phone's files (allow-listed `TRANSFER_FILE_TYPES`) to the PC. Files sit in GridFS until fetched or the session closes (`closeExpiredTransfers`).
   - `scripts/migrate-orders.mjs` (`npm run migrate:orders`) moved pre-2026-11-10 single-file jobs into orders; run it once against any database that has old jobs.
-- **`SiteSettings`** (key `site`, Admin → সাধারণ) holds our support WhatsApp numbers (first = main) and the chat start message. Read them only through `getSupportContacts()` (`lib/support.ts`, cached, tag `SUPPORT_TAG`) inside `<WithSupportContacts>` (`components/support-contacts.tsx`), which awaits `connection()` first: the Docker build has no database, so a direct read on a prerendered page breaks the build.
+- **`SiteSettings`** (key `site`, Admin → সাধারণ) holds our support WhatsApp numbers (first = main) and the chat start message. It also holds the dashboard `announcement` (`getAnnouncement()` in `lib/announcement.ts`, same caching; banner in `features/dashboard-shell/components/announcement-banner.tsx`, closed per browser per Dhaka day; a content change bumps `version` so it shows again). Read them only through `getSupportContacts()` (`lib/support.ts`, cached, tag `SUPPORT_TAG`) inside `<WithSupportContacts>` (`components/support-contacts.tsx`), which awaits `connection()` first: the Docker build has no database, so a direct read on a prerendered page breaks the build.
 - **`lib/env.ts`** wraps env vars in getters, so missing vars fail at use time, not at build time.
-- **`lib/storage.ts`** stores PDFs in MongoDB GridFS (bucket `printFiles`) only until printed. `sweepOrphanFiles()` (run from agent claim, hourly) deletes day-old files no unprinted job needs.
+- **`lib/storage.ts`** stores PDFs in MongoDB GridFS (bucket `printFiles`) only until printed. `sweepOrphanFiles()` (at most hourly, from agent claims and uploads) deletes files older than 3 hours that no print job (drafts included) still needs.
+- **Server errors** go to the `ServerError` model through `instrumentation.ts` (`onRequestError`) → `recordServerError()` in `lib/server-errors.ts`: one record per error and place with a count (`errorFingerprint` in `lib/error-log.ts` blanks out ids and numbers), the path without its query string, no bodies or headers, removed 14 days after it last happened; at most 60 writes a minute per process, and a failing request never waits more than 3 s for it. Next.js redirects and 404s are not errors. Admin → এরর (`/dashboard/admin/errors`) lists them; its tab counts the last 24 hours.
 
 ### Job lifecycle (`lib/jobs.ts`)
 
@@ -78,9 +81,9 @@ Next.js (pages + route handlers + server actions) ◄──HTTPS polling── P
    - `pending_payment` (bKash), which then goes to `placed` via `/api/bkash/callback?order=…`;
    - `placed` directly (cash). Cash asks for the customer's name and/or mobile number, per the shop's `cash.askName` / `cash.askPhone` switches (`cashFields()` in `lib/jobs.ts`; phone checked with `normalizeBdPhone`); there is no approval step. `awaiting_approval` only exists on old jobs.
 3. **Queueing.** `placeOrder()` marks the order placed atomically and calls `queueJob()` for each file, which calls `pickDevice()`. A device must support the job's color, duplex and paper size (`deviceCanPrint`); jobs that pick pages, print both sides or use Legal/A3 only go to agents ≥ `MIN_AGENT_VERSION_FOR_OPTIONS` (1.1.0), because older agents would print every page on A4. B/W jobs prefer mono devices, with load-balancing across active jobs. The order's displayed status is derived from its jobs (`orderStatus()`).
-4. **Re-routing.** `rebalanceQueue()` re-routes queued jobs whose device or agent went offline. An agent counts as online if seen within `AGENT_ONLINE_WINDOW_MS`.
-5. **Printing.** The agent claims the job (`printing`), then reports `completed` or `failed`. The PDF is deleted on completion; failed jobs keep the file so they can be reprinted.
-6. **Expiry.** A file not printed within `QUEUE_EXPIRY_HOURS` (24) of being queued is cancelled with `cancelReason: "expired"` and its PDF deleted (`expireStaleJobs()` in `lib/jobs.ts`, run on agent claim, the customer status page and the dashboard). bKash refunds for these are manual.
+4. **Re-routing.** `rebalanceQueue()` re-routes queued jobs whose device or agent went offline. An agent counts as online if seen within `AGENT_ONLINE_WINDOW_MS`. Agent claims run it and `expireStaleJobs()` through `maintainShopQueue()`, at most every 15 s per shop.
+5. **Printing.** The agent claims the job (`printing`), then reports `completed` or `failed`. The PDF is deleted on completion; failed jobs keep the file so they can be reprinted. A job still `printing` after `PRINTING_TIMEOUT_MS` (1 h) with no report (PC off mid-print) becomes `failed` so the owner can check the paper and reprint or complete it; a late report still counts. Removing a PC fails its printing jobs the same way.
+6. **Expiry.** A file not printed within `QUEUE_EXPIRY_HOURS` (24) of being queued (still queued, or failed) is cancelled with `cancelReason: "expired"` and its PDF deleted (`expireStaleJobs()` in `lib/jobs.ts`, run on the customer status page, the dashboard and agent claims). bKash refunds for these are manual.
 
 ### Print agent API (`app/api/agent/*`)
 
@@ -102,8 +105,14 @@ The release exe must run on a clean Windows, so `agent/.cargo/config.toml` links
 ### Auth and session
 
 - **Login** is Google OAuth with PKCE, implemented by hand in `lib/google.ts` and `app/api/auth/google/*`.
-- **Session** is an HS256 JWT in the `sp_session` cookie, valid for 30 days (`lib/session.ts`).
-- **`lib/auth.ts`** provides `getCurrentUser`, `requireUser`, `requireAdmin` and `requireShop`, all deduplicated per request with React `cache`. `requireShop` redirects to `/onboarding` when the owner has no shop yet.
+- **Session** is an HS256 JWT in the `sp_session` cookie, valid for 30 days (`lib/session.ts`). It carries the user's `sessionVersion`; "সব ডিভাইস থেকে লগআউট" in the account menu (`logoutEverywhere`) raises it, which ends every session on every device.
+- **`lib/auth.ts`** provides `getCurrentUser`, `requireUser`, `requireAdmin` and `requireShop`, all deduplicated per request with React `cache`. `requireShop` redirects to `/onboarding` when the owner has no shop yet. Check who is signed in only through these (they compare the session version with the database), never with `getSession()` alone.
+
+### Limits and abuse protection
+
+- **Rate limits.** Every public route, agent pairing and the Google callback call `rateLimit(request, "<name>")` (`lib/api.ts`) with a limit from `LIMITS` (`lib/rate-limit.ts`): per client IP (the last `X-Forwarded-For` entry, which Caddy sets; IPv6 per /64), counted in this process's memory. Keep them generous: a shop's customers can share one IP (shop Wi-Fi, mobile operators). Uploads also need a `Content-Length` within bounds before the body is read (`declaredLength`), bytes per IP are counted, and a shop's drafts are capped at `MAX_SHOP_DRAFT_BYTES`.
+- **Customer files.** pdf-lib trusts its input: a few hundred KB built to expand can take gigabytes, and a PNG with a bad chunk length froze the server. Only read uploaded files through `preparePrintFile` / `pagesPerSheetPdf` (`lib/pdf.ts`), which go through `lib/file-limits.ts`: a cap on inflated stream data (it patches pdf-lib's `DecodeStream.ensureBuffer`), PNG checks (pixels, chunk structure, no animation) and at most 2 files worked on at once.
+- **Order lock.** Checkout and the bKash callback change an order only inside `withOrderLockWait` (`lib/order-lock.ts`, `lock` on Order), so options can't change while a payment for them is created or executed. A gateway's amount must be present and at least the price, or the payment is not accepted.
 
 ### Payments
 
@@ -128,7 +137,7 @@ The release exe must run on a clean Windows, so `agent/.cargo/config.toml` links
 
 ## Production
 
-`https://mudron.org` runs on a VPS in Docker (`Dockerfile`, Next standalone output, `docker-compose.prod.yml`), behind a Caddy and a MongoDB 8 shared with another site (`deploy/infra`). Deploys are manual: GitHub → Actions → Deploy → Run workflow (`.github/workflows/deploy.yml`) runs `deploy/deploy.sh` on the VPS, which deploys `main`; the repo and its run logs are public, so never print secrets or app logs there. Setup, backups and logs: `deploy/README.md`. Vercel and MongoDB Atlas were the old production; they are no longer used once agents are on 1.3.0.
+`https://mudron.org` runs on a VPS in Docker (`Dockerfile`, Next standalone output, `docker-compose.prod.yml`), behind a Caddy and a MongoDB 8 shared with another site (`deploy/infra`). `/api/health` (app + MongoDB) is the container's healthcheck, what `deploy.sh` waits for (it starts the previous image, `mudron-app:previous`, again if the new one is not healthy) and what `.github/workflows/uptime.yml` checks every 15 minutes. Nightly backups without customer files: `deploy/backup.sh` (cron). Security headers (CSP `frame-ancestors` etc., HSTS) are set in `next.config.ts`. Deploys are manual: GitHub → Actions → Deploy → Run workflow (`.github/workflows/deploy.yml`) runs `deploy/deploy.sh` on the VPS, which deploys `main`; the repo and its run logs are public, so never print secrets or app logs there. Setup, backups and logs: `deploy/README.md`. Vercel and MongoDB Atlas were the old production; they are no longer used once agents are on 1.3.0.
 
 **Env read by prerendered pages is baked in at build time** (`APP_URL`, `GOOGLE_ANALYTICS_ID`, `DEVICE_MONTHLY_FEE`, `TRIAL_DAYS`, `TRIAL_DEVICE_LIMIT`), so they are Docker build args in `docker-compose.prod.yml`; add any new one there too, and rebuild after changing it.
 

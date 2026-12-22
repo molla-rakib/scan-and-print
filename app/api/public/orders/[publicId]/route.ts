@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server"
-import { jsonError } from "@/lib/api"
+import { jsonError, rateLimit } from "@/lib/api"
 import { connectDb } from "@/lib/db"
 import { Order, Shop } from "@/lib/models"
 import { publicOrderView } from "@/lib/public-shop"
 
 /** Live order status for the customer's status page. */
-export async function GET(_request: Request, { params }: { params: Promise<{ publicId: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ publicId: string }> }) {
+  const limited = rateLimit(request, "poll")
+  if (limited) return limited
   const { publicId } = await params
   await connectDb()
   const order = await Order.findOne({ publicId })

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
-import { jsonError } from "@/lib/api"
+import { declaredLength, jsonError, rateLimit } from "@/lib/api"
 import { UPLOAD_CHUNK_BYTES, UPLOAD_ID_PATTERN } from "@/lib/constants"
 import { env } from "@/lib/env"
 import { shopIsOpen } from "@/lib/jobs"
@@ -21,7 +21,13 @@ export async function POST(request: NextRequest) {
   if (!slug || !UPLOAD_ID_PATTERN.test(uploadId) || !Number.isInteger(index) || index < 0 || index >= maxParts) {
     return jsonError("অনুরোধটি সঠিক নয়")
   }
-  if (Number(request.headers.get("content-length")) > UPLOAD_CHUNK_BYTES) return jsonError("অংশটি অনেক বড়", 413)
+  const limited = rateLimit(request, "uploadPiece")
+  if (limited) return limited
+  // The body is read into memory, so its size must be known and small.
+  const length = declaredLength(request, UPLOAD_CHUNK_BYTES)
+  if (!length) return jsonError("অংশটি অনেক বড় বা আকার জানা যায়নি", 413)
+  const overBudget = rateLimit(request, "uploadBytes", length)
+  if (overBudget) return overBudget
 
   const shop = await findShopBySlug(slug)
   if (!shop || !shopIsOpen(shop)) return jsonError("এই দোকান এখন অর্ডার নিচ্ছে না", 404)

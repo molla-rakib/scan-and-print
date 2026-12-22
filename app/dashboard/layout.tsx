@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import { Logo } from "@/components/logo"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
+import { AnnouncementSlot } from "@/features/dashboard-shell/components/announcement-slot"
 import { AppSidebar } from "@/features/dashboard-shell/components/app-sidebar"
 import { SidebarAdminItem, SidebarUser } from "@/features/dashboard-shell/components/sidebar-slots"
 import { SubscriptionBanner } from "@/features/dashboard-shell/components/subscription-banner"
@@ -31,6 +32,9 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
           <Logo className="h-8 md:hidden" />
           <span className="hidden text-sm text-muted-foreground md:inline">দোকান ড্যাশবোর্ড</span>
         </header>
+        <Suspense>
+          <AnnouncementSlot />
+        </Suspense>
         <Suspense>
           <SubscriptionBanner />
         </Suspense>

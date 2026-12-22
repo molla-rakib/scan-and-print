@@ -1,0 +1,91 @@
+# Checks every push to main and every pull request, in two jobs side by side:
+#   check: types, lint and the unit tests (tests/);
+#   e2e:   builds the app, runs it the way the Docker image does next to a throwaway MongoDB, and runs the
+#          end-to-end test against it (scripts/smoke-test.mjs: pairing, uploads, hostile files, checkout,
+#          printing, transfers, forged payments, headers, rate limits).
+# Read-only and uses no secrets: the test server gets made-up values below. Run logs are public, so the
+# server's own log is not printed; to see it, run the same steps locally (see scripts/smoke-test.mjs).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Types, lint, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          # The version the Dockerfile runs.
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Types
+        # typegen writes next-env.d.ts and the route types, which aren't committed.
+        run: npx next typegen && npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+
+  e2e:
+    name: End-to-end test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        # The version production runs (deploy/infra/docker-compose.yml), standalone like there.
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Made-up values for a server that only lives in this job. The test refuses a non-local database.
+      MONGODB_URI: mongodb://127.0.0.1:27017/mudron-e2e
+      SESSION_SECRET: ci-only-session-secret-0123456789abcdef
+      ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      APP_URL: http://127.0.0.1:3000
+      SERVER: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Start the server
+        # Laid out like the Docker image: the standalone server with .next/static and public/ beside it.
+        run: |
+          cp -r public .next/standalone/
+          cp -r .next/static .next/standalone/.next/
+          PORT=3000 HOSTNAME=127.0.0.1 node .next/standalone/server.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null "$SERVER/api/health"; then
+              echo "Server is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::The server did not answer /api/health within 60 s. Run npm run build and node .next/standalone/server.js locally to see why."
+          exit 1
+      - name: End-to-end test
+        run: npm run test:e2e

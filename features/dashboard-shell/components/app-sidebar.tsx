@@ -13,6 +13,8 @@ import {
   WalletIcon,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { formatNumber } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 import {
   Sidebar,
   SidebarContent,
@@ -128,18 +130,39 @@ export function AppSidebar({
   );
 }
 
-export function AdminNavItem() {
+/**
+ * The admin panel link, set apart from the shop pages: a divider above, a rose tint with an icon tile, and
+ * the number of manual payments waiting for approval. Solid rose (not blue) while an admin page is open.
+ */
+export function AdminNavItem({ pending = 0 }: { pending?: number }) {
   const pathname = usePathname();
   const closeOnMobile = useCloseOnMobile();
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem className="mt-3 border-t border-sidebar-border pt-3">
       <SidebarMenuButton
         isActive={pathname.startsWith("/dashboard/admin")}
-        className={activeClass}
+        className={cn(
+          // Not on an admin page: light rose, a shade darker on hover.
+          "h-11 border border-rose-200 bg-gradient-to-r from-rose-50 to-pink-50 font-semibold text-rose-900 shadow-sm hover:from-rose-100 hover:to-pink-100 hover:text-rose-950 active:text-rose-950 dark:border-rose-900 dark:from-rose-950/60 dark:to-pink-950/60 dark:text-rose-100 dark:hover:text-rose-50 dark:active:text-rose-50",
+          // On an admin page: solid rose with white text, also while hovered or pressed. data-active: compiles to
+          // a zero-specificity :where(), so the plain hover: tint above would win; the data-active:hover: pair
+          // matches its specificity and comes later in the CSS.
+          "data-active:border-transparent data-active:from-rose-600 data-active:to-pink-600 data-active:text-white data-active:shadow-md data-active:shadow-rose-500/25 data-active:hover:from-rose-700 data-active:hover:to-pink-700 data-active:hover:text-white data-active:active:text-white"
+        )}
         render={<Link href="/dashboard/admin" onClick={closeOnMobile} />}
       >
-        <ShieldIcon className="text-rose-600" />
-        <span>অ্যাডমিন</span>
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-sm in-data-active:bg-white/20 in-data-active:from-transparent in-data-active:to-transparent">
+          <ShieldIcon className="size-4" />
+        </span>
+        <span>অ্যাডমিন প্যানেল</span>
+        {pending > 0 && (
+          <span
+            className="ml-auto rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-white tabular-nums"
+            aria-label={`${formatNumber(pending)}টি পেমেন্ট যাচাইয়ের অপেক্ষায়`}
+          >
+            {formatNumber(pending)}
+          </span>
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

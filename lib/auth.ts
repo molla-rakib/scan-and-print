@@ -10,13 +10,16 @@ export function isAdminEmail(email: string) {
   return env.adminEmails.includes(email.toLowerCase())
 }
 
-/** Current signed-in user, or null. Deduplicated per request. */
+/**
+ * Current signed-in user, or null. Deduplicated per request. Always use this (or the require* helpers), never
+ * getSession() alone: a session the user signed out everywhere is still a valid JWT until it expires.
+ */
 export const getCurrentUser = cache(async () => {
   const session = await getSession()
   if (!session) return null
   await connectDb()
   const user = await User.findById(session.userId)
-  if (!user) return null
+  if (!user || (user.sessionVersion ?? 0) !== session.version) return null
   return { id: user.id as string, email: user.email, name: user.name ?? "", isAdmin: isAdminEmail(user.email) }
 })
 

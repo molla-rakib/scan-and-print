@@ -6,7 +6,9 @@ import { PrintJob } from "@/lib/models"
 
 // PDFs live in MongoDB GridFS only until they're printed (see discardJobFile).
 const BUCKET = "printFiles"
-const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
+// Older than every file that may still be unreferenced for a moment: drafts live 2 hours after their last
+// upload (then MongoDB drops their jobs), counter transfers 30 minutes.
+const ORPHAN_AGE_MS = 3 * 60 * 60 * 1000
 
 async function bucket() {
   const { connection } = await connectDb()
@@ -50,8 +52,8 @@ export async function deleteFile(key: string) {
 let lastSweep = 0
 
 /**
- * Deletes files older than a day that no unprinted job still needs (e.g. drafts removed by the TTL index).
- * Runs at most once an hour; cheap because only a few files exist at any time.
+ * Deletes files older than ORPHAN_AGE_MS that no unprinted job still needs (e.g. drafts removed by the TTL
+ * index). Runs at most once an hour; cheap because only a few files exist at any time.
  */
 export async function sweepOrphanFiles() {
   const now = Date.now()

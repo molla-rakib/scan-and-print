@@ -1,6 +1,7 @@
-// The মুদ্রণ printing press (public/images/logo-small.svg), split into parts so it can run: the gears and
-// rollers turn, a printed sheet feeds out, the status lights blink. Pure CSS animations (globals.css,
-// "press-*"), switched off for prefers-reduced-motion. Decorative only.
+// The মুদ্রণ printing press (public/images/logo-small.svg), split into parts so it can run one print cycle
+// after another: the rollers spin up, the last print drops away, a new sheet feeds out as fast as the rollers
+// turn, they slow to a stop and the "done" light comes on. Pure CSS animations (globals.css, "press-*"),
+// switched off for prefers-reduced-motion, which leaves the logo as drawn. Decorative only.
 
 /** Rotates its children around a point given in the SVG's 900×704 coordinates. */
 function Spin({ cx, cy, className, children }: { cx: number; cy: number; className: string; children: React.ReactNode }) {
@@ -11,13 +12,24 @@ function Spin({ cx, cy, className, children }: { cx: number; cy: number; classNa
   )
 }
 
+/** The printed sheet hanging out of the press, as in the logo. */
+function Sheet() {
+  return (
+    <>
+      <path d="M379.867 367.359H752.253C779.561 367.359 791.974 379.77 796.939 398.386C814.317 485.262 839.143 559.727 895 634.191H578.473C572.266 534.905 535.028 448.03 472.964 398.386C448.138 379.77 417.106 371.083 379.867 367.359Z" fill="#F4F5F7" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" stroke="#0B0B0C"/>
+      <path d="M501.516 403.351H593.371L620.679 472.851H533.789L501.516 403.351Z" fill="#1F4FD6"/>
+      <path d="M628.125 413.279H715.015M634.332 443.065H721.222M643.02 472.851H729.909M615.711 512.565H746.046M628.125 544.834H758.46M638.055 577.102H770.872" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" stroke="#2A2C31"/>
+    </>
+  )
+}
+
 export function PrintingPress({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 900 704" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
       <defs>
-        {/* The sheet is only visible below the bottom roller's top edge, so it seems to come out of the press. */}
+        {/* Sheets are only visible below the slot between the rollers, so they seem to come out of the press. */}
         <clipPath id="press-sheet-clip">
-          <rect x="300" y="362" width="600" height="300" />
+          <rect x="300" y="362" width="600" height="342" />
         </clipPath>
       </defs>
 
@@ -48,7 +60,7 @@ export function PrintingPress({ className }: { className?: string }) {
 
       {/* Blue gear */}
       <path d="M301.666 223.394C338.685 223.394 368.695 193.389 368.695 156.376C368.695 119.363 338.685 89.3574 301.666 89.3574C264.647 89.3574 234.637 119.363 234.637 156.376C234.637 193.389 264.647 223.394 301.666 223.394Z" fill="#0B0B0C"/>
-      <Spin cx={301.67} cy={156.38} className="press-spin">
+      <Spin cx={301.67} cy={156.38} className="press-cw">
       <path d="M294.218 104.25H309.113L311.595 117.902L322.767 122.867L333.939 114.179L343.869 124.108L335.18 135.277L340.145 146.447L353.799 148.929V163.822L340.145 166.304L335.18 177.474L343.869 188.644L333.939 198.573L322.767 189.885L311.595 194.849L309.113 208.501H294.218L291.735 194.849L280.563 189.885L269.392 198.573L259.462 188.644L268.151 177.474L263.185 166.304L249.531 163.822V148.929L263.185 146.447L268.151 135.277L259.462 124.108L269.392 114.179L280.563 122.867L291.735 117.902L294.218 104.25Z" fill="#1F4FD6"/>
       <path d="M301.669 171.269C309.895 171.269 316.564 164.601 316.564 156.376C316.564 148.151 309.895 141.483 301.669 141.483C293.442 141.483 286.773 148.151 286.773 156.376C286.773 164.601 293.442 171.269 301.669 171.269Z" fill="#0B0B0C"/>
       </Spin>
@@ -61,49 +73,44 @@ export function PrintingPress({ className }: { className?: string }) {
       <path d="M435.727 259.386H683.984Z" fill="black"/>
       <path d="M435.727 259.386H683.984" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" stroke="#D9DBE0"/>
       <path d="M336.426 357.431C372.074 357.431 400.973 328.537 400.973 292.895C400.973 257.252 372.074 228.358 336.426 228.358C300.777 228.358 271.879 257.252 271.879 292.895C271.879 328.537 300.777 357.431 336.426 357.431Z" fill="#0B0B0C"/>
-      <Spin cx={336.42} cy={292.89} className="press-spin-reverse">
+      <Spin cx={336.42} cy={292.89} className="press-ccw">
       <path d="M328.977 243.251H343.873L346.355 256.903L356.285 260.627L367.457 251.939L377.387 261.868L368.698 273.037L372.422 282.966L386.076 285.448V300.341L372.422 302.823L368.698 312.752L377.387 323.922L367.457 333.85L356.285 325.163L346.355 328.886L343.873 342.538H328.977L326.495 328.886L316.564 325.163L305.393 333.85L295.462 323.922L304.151 312.752L300.428 302.823L286.773 300.341V285.448L300.428 282.966L304.151 273.037L295.462 261.868L305.393 251.939L316.564 260.627L326.495 256.903L328.977 243.251Z" fill="#E6E7EA"/>
       <path d="M336.423 307.787C344.649 307.787 351.318 301.12 351.318 292.894C351.318 284.669 344.649 278.001 336.423 278.001C328.196 278.001 321.527 284.669 321.527 292.894C321.527 301.12 328.196 307.787 336.423 307.787Z" fill="#0B0B0C"/>
       </Spin>
 
       {/* Bottom roller */}
       <path d="M747.288 363.636H360.007C329.843 363.636 305.391 388.084 305.391 418.243C305.391 448.402 329.843 472.851 360.007 472.851H747.288C777.452 472.851 801.905 448.402 801.905 418.243C801.905 388.084 777.452 363.636 747.288 363.636Z" fill="#1A1B1F" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" stroke="#0B0B0C"/>
-      <Spin cx={336.43} cy={418.24} className="press-spin">
+      <Spin cx={336.43} cy={418.24} className="press-cw">
       <path d="M336.425 472.851C366.589 472.851 391.042 448.402 391.042 418.243C391.042 388.084 366.589 363.636 336.425 363.636C306.261 363.636 281.809 388.084 281.809 418.243C281.809 448.402 306.261 472.851 336.425 472.851Z" fill="#2A2C31" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" stroke="#0B0B0C"/>
       <path d="M336.421 435.618C346.019 435.618 353.799 427.839 353.799 418.243C353.799 408.647 346.019 400.868 336.421 400.868C326.823 400.868 319.043 408.647 319.043 418.243C319.043 427.839 326.823 435.618 336.421 435.618Z" fill="#0B0B0C"/>
+      {/* Bolts, so the plain roller is seen to turn */}
+      <circle cx="336.43" cy="384.24" r="5.5" fill="#4B4E55"/>
+      <circle cx="365.87" cy="435.24" r="5.5" fill="#4B4E55"/>
+      <circle cx="306.99" cy="435.24" r="5.5" fill="#4B4E55"/>
       </Spin>
 
-      {/* Body with blinking lights */}
+      {/* Body with status lights: power, printing, done */}
       <path d="M342.629 472.851H628.124V693.763H342.629V472.851Z" fill="#1A1B1F" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" stroke="#0B0B0C"/>
       <path d="M503.996 634.192V693.764Z" fill="black"/>
       <path d="M503.996 634.192V693.764" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" stroke="#3D4047"/>
-      <g className="press-led"><path d="M398.487 552.28C402.6 552.28 405.934 548.946 405.934 544.834C405.934 540.721 402.6 537.387 398.487 537.387C394.374 537.387 391.039 540.721 391.039 544.834C391.039 548.946 394.374 552.28 398.487 552.28Z" fill="#B9BCC3"/></g>
-      <g className="press-led [animation-delay:0.4s]"><path d="M398.487 591.995C402.6 591.995 405.934 588.661 405.934 584.548C405.934 580.435 402.6 577.102 398.487 577.102C394.374 577.102 391.039 580.435 391.039 584.548C391.039 588.661 394.374 591.995 398.487 591.995Z" fill="#B9BCC3"/></g>
-      <g className="press-led [animation-delay:0.8s]"><path d="M398.487 631.709C402.6 631.709 405.934 628.375 405.934 624.263C405.934 620.15 402.6 616.816 398.487 616.816C394.374 616.816 391.039 620.15 391.039 624.263C391.039 628.375 394.374 631.709 398.487 631.709Z" fill="#B9BCC3"/></g>
+      <path d="M398.487 552.28C402.6 552.28 405.934 548.946 405.934 544.834C405.934 540.721 402.6 537.387 398.487 537.387C394.374 537.387 391.039 540.721 391.039 544.834C391.039 548.946 394.374 552.28 398.487 552.28Z" fill="#4ADE80"/>
+      <path className="press-led-busy" d="M398.487 591.995C402.6 591.995 405.934 588.661 405.934 584.548C405.934 580.435 402.6 577.102 398.487 577.102C394.374 577.102 391.039 580.435 391.039 584.548C391.039 588.661 394.374 591.995 398.487 591.995Z" fill="#4B4E55"/>
+      <path className="press-led-done" d="M398.487 631.709C402.6 631.709 405.934 628.375 405.934 624.263C405.934 620.15 402.6 616.816 398.487 616.816C394.374 616.816 391.039 620.15 391.039 624.263C391.039 628.375 394.374 631.709 398.487 631.709Z" fill="#4ADE80"/>
 
-      {/* Printed sheet feeding out */}
+      {/* Printed sheets: the last one drops away as the next feeds out over it. Both rest where the logo
+          shows the sheet, so the loop has no seam. */}
       <g clipPath="url(#press-sheet-clip)">
-        <g className="press-feed">
-          <path d="M379.867 367.359H752.253C779.561 367.359 791.974 379.77 796.939 398.386C814.317 485.262 839.143 559.727 895 634.191H578.473C572.266 534.905 535.028 448.03 472.964 398.386C448.138 379.77 417.106 371.083 379.867 367.359Z" fill="#F4F5F7" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" stroke="#0B0B0C"/>
-          <path d="M501.516 403.351H593.371L620.679 472.851H533.789L501.516 403.351Z" fill="#1F4FD6"/>
-          <path d="M628.125 413.279H715.015Z" fill="black"/>
-          <path d="M628.125 413.279H715.015" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" stroke="#2A2C31"/>
-          <path d="M634.332 443.065H721.222Z" fill="black"/>
-          <path d="M634.332 443.065H721.222" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" stroke="#2A2C31"/>
-          <path d="M643.02 472.851H729.909Z" fill="black"/>
-          <path d="M643.02 472.851H729.909" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" stroke="#2A2C31"/>
-          <path d="M615.711 512.565H746.046Z" fill="black"/>
-          <path d="M615.711 512.565H746.046" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" stroke="#2A2C31"/>
-          <path d="M628.125 544.834H758.46Z" fill="black"/>
-          <path d="M628.125 544.834H758.46" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" stroke="#2A2C31"/>
-          <path d="M638.055 577.102H770.872Z" fill="black"/>
-          <path d="M638.055 577.102H770.872" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" stroke="#2A2C31"/>
+        <g className="press-sheet-out">
+          <Sheet />
+        </g>
+        <g className="press-sheet-in">
+          <Sheet />
         </g>
       </g>
 
       {/* Paper stack and feed wheel */}
       <path d="M131.609 686.317H355.041V547.316C280.564 584.548 230.912 634.191 206.086 686.317H131.609Z" fill="#F4F5F7" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" stroke="#0B0B0C"/>
-      <Spin cx={131.61} cy={559.73} className="press-spin-slow">
+      <Spin cx={131.61} cy={559.73} className="press-wheel">
       <path d="M131.611 686.317C201.536 686.317 258.222 629.641 258.222 559.727C258.222 489.813 201.536 433.137 131.611 433.137C61.6857 433.137 5 489.813 5 559.727C5 629.641 61.6857 686.317 131.611 686.317Z" fill="#1A1B1F" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" stroke="#0B0B0C"/>
       <path d="M131.612 445.547C104.22 446.579 78.1122 457.427 58.0575 476.111C38.0028 494.796 25.339 520.069 22.3789 547.316" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" stroke="#3D4047"/>
       <path d="M47.2031 559.726C47.2031 537.344 56.096 515.878 71.9255 500.051C87.7549 484.224 109.224 475.333 131.61 475.333" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" stroke="#5A5D64"/>

@@ -1,6 +1,6 @@
 import "server-only"
+import { getCurrentUser } from "@/lib/auth"
 import { findShopBySlug, publicShopView } from "@/lib/public-shop"
-import { getSession } from "@/lib/session"
 
 /** What the page's metadata shows about the shop at this link, or null when there is no such shop. */
 export async function shopMetadataInfo(slug: string) {
@@ -16,6 +16,6 @@ export async function shopMetadataInfo(slug: string) {
 export async function shopOrderView(slug: string, wantCounter: boolean) {
   const shop = await findShopBySlug(slug)
   if (!shop) return null
-  const counter = wantCounter && (await getSession())?.userId === String(shop.ownerId)
+  const counter = wantCounter && (await getCurrentUser())?.id === String(shop.ownerId)
   return { view: await publicShopView(shop), counter }
 }

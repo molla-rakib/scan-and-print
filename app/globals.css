@@ -223,50 +223,106 @@
   .animate-hourglass, .animate-print-sheet, .animate-pop { animation: none; }
 }
 
-/* Landing hero printing press (components/printing-press.tsx). Origins are in the SVG's own units. */
+/* Landing hero printing press (components/printing-press.tsx). One 5.6 s print cycle drives every part:
+   0–12% the rollers spin up (quadratic ease-in) while the last print drops away, 12–62% they run at full
+   speed feeding the new sheet out, 62–74% they slow to a stop (ease-out), then the "done" light shows. The
+   ease-in ends and the ease-out starts at twice its average speed, which is exactly the running speed, so
+   nothing jerks; the sheet and the motion lines follow the same curve as the rollers. Each part turns a
+   multiple of its symmetry (8 teeth, 3 bolts, one full turn of the feed wheel), so the loop has no seam.
+   Origins are in the SVG's own units. */
 @layer utilities {
-  .press-spin,
-  .press-spin-reverse,
-  .press-spin-slow,
-  .press-feed {
+  .press-cw,
+  .press-ccw,
+  .press-wheel,
+  .press-sheet-in,
+  .press-sheet-out {
     transform-box: view-box;
   }
-  .press-spin {
-    animation: press-spin 2.4s linear infinite;
+  .press-cw {
+    animation: press-cw 5.6s linear infinite;
   }
-  .press-spin-reverse {
-    animation: press-spin 2s linear infinite reverse;
+  .press-ccw {
+    animation: press-ccw 5.6s linear infinite;
   }
-  .press-spin-slow {
-    animation: press-spin 6s linear infinite;
+  .press-wheel {
+    animation: press-wheel 5.6s linear infinite;
   }
-  .press-feed {
-    animation: press-feed 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  .press-sheet-in {
+    /* The top edge, held in the slot, stays put while the sheet sways. */
+    transform-origin: 640px 367px;
+    animation: press-sheet-in 5.6s linear infinite;
   }
-  .press-led {
-    animation: press-led 1.2s steps(2, start) infinite;
+  .press-sheet-out {
+    transform-origin: 640px 500px;
+    /* Falls like a dropped sheet: slow at first, then gone. */
+    animation: press-sheet-out 5.6s cubic-bezier(0.55, 0, 1, 0.45) infinite;
+  }
+  .press-led-busy {
+    animation: press-led-busy 5.6s linear infinite;
+  }
+  .press-led-done {
+    animation: press-led-done 5.6s linear infinite;
   }
   .press-dash path {
     stroke-dasharray: 46 26;
-    animation: press-dash 1.4s linear infinite;
+    animation: press-dash 5.6s linear infinite;
   }
 }
-@keyframes press-spin {
-  to { transform: rotate(360deg); }
+/* Gears and rollers: two turns a cycle. 69.7° = 720° × 0.0968, the share of the travel made while speeding up. */
+@keyframes press-cw {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33); }
+  12% { transform: rotate(69.7deg); animation-timing-function: linear; }
+  62% { transform: rotate(650.3deg); animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1); }
+  74%, 100% { transform: rotate(720deg); }
 }
-@keyframes press-feed {
-  0% { transform: translate(-40px, -275px); opacity: 1; }
-  60%, 86% { transform: translate(0, 0); opacity: 1; }
-  96%, 100% { transform: translate(0, 0); opacity: 0; }
+@keyframes press-ccw {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33); }
+  12% { transform: rotate(-69.7deg); animation-timing-function: linear; }
+  62% { transform: rotate(-650.3deg); animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1); }
+  74%, 100% { transform: rotate(-720deg); }
 }
-@keyframes press-led {
-  to { opacity: 0.25; }
+/* The big feed wheel pulls paper in from the stack: half the speed, one turn a cycle, anticlockwise. */
+@keyframes press-wheel {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33); }
+  12% { transform: rotate(-34.85deg); animation-timing-function: linear; }
+  62% { transform: rotate(-325.15deg); animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1); }
+  74%, 100% { transform: rotate(-360deg); }
 }
+/* The new sheet comes out of the slot (hidden above it at the start) as far as the rollers have turned,
+   then sways a little as they stop. */
+@keyframes press-sheet-in {
+  0% { transform: translate(-40px, -285px) skewX(0deg); animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33); }
+  12% { transform: translate(-36.13px, -257.41px) skewX(0deg); animation-timing-function: linear; }
+  62% { transform: translate(-3.87px, -27.59px) skewX(0deg); animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1); }
+  74% { transform: translate(0, 0) skewX(0deg); animation-timing-function: ease-out; }
+  78% { transform: translate(0, 0) skewX(1.2deg); animation-timing-function: ease-in-out; }
+  82% { transform: translate(0, 0) skewX(-0.5deg); animation-timing-function: ease-in-out; }
+  86% { transform: translate(0, 0) skewX(0.2deg); animation-timing-function: ease-in-out; }
+  90%, 100% { transform: translate(0, 0) skewX(0deg); }
+}
+/* The last print is taken as the rollers start: it drops out of sight. */
+@keyframes press-sheet-out {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  9%, 100% { transform: translate(14px, 80px) rotate(3deg); opacity: 0; }
+}
+@keyframes press-led-busy {
+  0%, 7%, 15%, 23%, 31%, 39%, 47%, 55%, 63%, 71%, 74%, 100% { fill: #4b4e55; }
+  3%, 11%, 19%, 27%, 35%, 43%, 51%, 59%, 67% { fill: #60a5fa; }
+}
+@keyframes press-led-done {
+  0%, 74% { fill: #4b4e55; }
+  78%, 96% { fill: #4ade80; }
+  100% { fill: #4b4e55; }
+}
+/* Motion lines move with the machine: 8 dash lengths (72) a cycle. */
 @keyframes press-dash {
-  to { stroke-dashoffset: -72; }
+  0% { stroke-dashoffset: 0; animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33); }
+  12% { stroke-dashoffset: -55.8; animation-timing-function: linear; }
+  62% { stroke-dashoffset: -520.2; animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1); }
+  74%, 100% { stroke-dashoffset: -576; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .press-spin, .press-spin-reverse, .press-spin-slow, .press-feed, .press-led, .press-dash path { animation: none; }
+  .press-cw, .press-ccw, .press-wheel, .press-sheet-in, .press-sheet-out, .press-led-busy, .press-led-done, .press-dash path { animation: none; }
 }
 
 /* Landing hero: "পেনড্রাইভ / WhatsApp / ইমেইল নয়," take turns in one slot, each word struck through by a

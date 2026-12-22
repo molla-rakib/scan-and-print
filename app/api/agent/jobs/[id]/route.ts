@@ -18,12 +18,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const body = await parseBody(request, schema)
   if (!body || !isValidObjectId(id)) return jsonError("অনুরোধটি সঠিক নয়")
 
+  // A "failed" job too: one that timed out waiting for this report (expireStaleJobs) still gets its real result.
   const job = await PrintJob.findOneAndUpdate(
-    { _id: id, agentId: agent._id, status: "printing" },
+    { _id: id, agentId: agent._id, status: { $in: ["printing", "failed"] } },
     {
       $set:
         body.status === "completed"
-          ? { status: "completed", completedAt: new Date() }
+          ? { status: "completed", completedAt: new Date(), error: null }
           : { status: "failed", error: body.error || "প্রিন্টার একটি ত্রুটি জানিয়েছে" },
     },
     { returnDocument: "after" }

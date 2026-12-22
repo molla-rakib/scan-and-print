@@ -1,7 +1,8 @@
 import "server-only"
 import type { Types } from "mongoose"
+import { orderStatus } from "@/lib/constants"
 import { containsRegex, type ListParams } from "@/lib/list-params"
-import { expireStaleJobs, latestCashOrder, orderStatus } from "@/lib/jobs"
+import { expireStaleJobs, latestCashOrder } from "@/lib/jobs"
 import { Device, Order, PrintJob } from "@/lib/models"
 
 /** Bangla digits (০-৯) to ASCII, so "১২" finds token 12 and "০১৭…" finds a stored phone number. */

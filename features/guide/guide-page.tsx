@@ -225,6 +225,22 @@ export function GuidePage() {
             </p>
           </div>
           <div className="flex flex-col gap-1">
+            <h3 className="font-semibold">
+              &quot;VCRUNTIME140_1.dll was not found&quot; দেখাচ্ছে
+            </h3>
+            <p className="text-muted-foreground">
+              কম্পিউটারে Microsoft-এর একটি দরকারি ফাইল নেই। Microsoft-এর অফিসিয়াল{" "}
+              <a
+                href="https://aka.ms/vs/17/release/vc_redist.x64.exe"
+                className="font-medium text-primary underline underline-offset-4"
+                rel="noopener noreferrer"
+              >
+                Visual C++ Redistributable (x64)
+              </a>{" "}
+              ডাউনলোড করে ইনস্টল করুন, তারপর আবার Mudron.exe চালান।
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
             <h3 className="font-semibold">অ্যান্টিভাইরাস ফাইলটি আটকে দিচ্ছে</h3>
             <p className="text-muted-foreground">
               ফাইলটি শুধু এই সাইট থেকেই ডাউনলোড করুন। অ্যান্টিভাইরাস আটকালে

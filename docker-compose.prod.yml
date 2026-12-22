@@ -24,8 +24,15 @@ services:
     restart: unless-stopped
     env_file: .env
     networks: [infra]
+    # Docker keeps container logs forever by default; cap them so they can't fill the disk.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
     healthcheck:
-      test: wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1
+      # 200 only when the app answers and MongoDB responds (app/api/health/route.ts).
+      test: wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1
       interval: 30s
       start_period: 20s
 

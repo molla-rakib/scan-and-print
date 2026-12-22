@@ -53,6 +53,11 @@ export async function removeAgent(agentId: string): Promise<ActionResult> {
   await Device.deleteMany({ agentId: agent._id })
   // Jobs routed to this PC get re-routed to another one when it next checks in.
   await PrintJob.updateMany({ agentId: agent._id, status: "queued" }, { $unset: { deviceId: 1, agentId: 1 } })
+  // A job it was printing will never get a result: the owner can print it again or mark it done.
+  await PrintJob.updateMany(
+    { agentId: agent._id, status: "printing" },
+    { $set: { status: "failed", error: "কম্পিউটারটি মুছে ফেলা হয়েছে। কাগজ বের হয়েছে কিনা দেখে আবার প্রিন্ট বা সম্পন্ন করুন।" } }
+  )
   refresh()
   return { ok: true }
 }

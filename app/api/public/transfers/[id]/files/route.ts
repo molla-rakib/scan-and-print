@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { jsonError } from "@/lib/api"
+import { declaredLength, jsonError, rateLimit } from "@/lib/api"
 import { connectDb } from "@/lib/db"
 import { env } from "@/lib/env"
 import { formatNumber } from "@/lib/constants"
@@ -10,7 +10,13 @@ import { addTransferFile, transferOpen } from "@/lib/transfers"
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const maxBytes = env.maxUploadBytes
   const tooBig = () => jsonError(`ফাইলটি অনেক বড়। সর্বোচ্চ ${formatNumber(Math.round(maxBytes / 1024 / 1024))} MB।`, 413)
-  if (Number(request.headers.get("content-length")) > maxBytes + 64 * 1024) return tooBig()
+  const limited = rateLimit(request, "transferFile")
+  if (limited) return limited
+  // The whole body is read into memory, so its size must be known first.
+  const length = declaredLength(request, maxBytes + 64 * 1024)
+  if (!length) return request.headers.get("content-length") ? tooBig() : jsonError("ফাইলের আকার জানা যায়নি", 411)
+  const overBudget = rateLimit(request, "uploadBytes", length)
+  if (overBudget) return overBudget
 
   await connectDb()
   const transfer = await Transfer.findOne({ publicId: (await params).id, kind: "receive" })
